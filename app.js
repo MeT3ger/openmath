@@ -45,6 +45,13 @@ function home() {
   document
     .querySelectorAll("nav a")
     .forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
+  if (page.startsWith("task/")) {
+    const task = all.find((a) => a.id === page.slice(5));
+    if (task) return start([task], task.t.title);
+    main.innerHTML =
+      '<h2>Задание не найдено</h2><p>Проверь ссылку или выбери другую задачу.</p><a class="btn" href="#home">К тренировке</a>';
+    return;
+  }
   if (page === "saved") {
     const list = all.filter((a) => saved.includes(a.id));
     main.innerHTML =
@@ -54,7 +61,7 @@ function home() {
           list
             .map(
               (a, i) =>
-                `<button class="card" data-i="${i}">${badge(a.t)}<span>${a.t.title}<small>№ ${a.t.n} · Задание ${a.t.tasks.findIndex((q) => q.id === a.id) + 1}</small></span>${icon("ChevronRight")}</button>`,
+                `<button class="card" data-i="${i}">${badge(a.t)}<span>${a.t.title}<small>№ ${a.t.n} · ${a.skill}</small></span>${icon("ChevronRight")}</button>`,
             )
             .join("") +
           "</div>"
@@ -70,7 +77,7 @@ function home() {
   const theory = page === "theory";
   main.innerHTML =
     (theory ? "" : hero) +
-    `<div class="section"><h2>${theory ? "Теория" : "Задания по темам"}</h2><label class="search">${icon("Search", 19)}<input type="search" placeholder="Поиск по темам" aria-label="Поиск по темам"></label></div><div class="grid"></div>`;
+    `<div class="section"><h2>${theory ? "Теория" : "Задания по темам"}</h2><label class="search">${icon("Search", 19)}<input type="search" placeholder="Поиск по темам и навыкам" aria-label="Поиск по темам и навыкам"></label></div><div class="grid"></div>`;
   if (!theory) {
     $("#random").onclick = () =>
       start(
@@ -80,20 +87,36 @@ function home() {
     $("#custom").onclick = custom;
   }
   function render() {
-    const q = $("input").value.toLowerCase().trim().replace("№", "").trim();
+    const norm = (text) => text.toLowerCase().replaceAll("ё", "е").trim();
+    const q = norm($("input").value.replace("№", ""));
+    const groups = topics
+      .map((t) => {
+        const matches = norm(t.title).includes(q) || String(t.n) === q;
+        const list = all.filter(
+          (a) =>
+            a.t === t && (matches || norm(a.skill).includes(q) || a.id === q),
+        );
+        const names = [...new Set(list.map((a) => a.skill))];
+        return {
+          t,
+          list,
+          label: !matches && names.length === 1 ? names[0] : t.title,
+        };
+      })
+      .filter((g) => g.list.length);
     $(".grid").innerHTML =
-      topics
-        .filter((t) => (t.title + " " + t.n).toLowerCase().includes(q))
+      groups
         .map(
-          (t) =>
-            `<button class="card" data-n="${t.n}">${badge(t)}<span>${t.title}<small>№ ${t.n} <b>·</b> ${count(t.tasks.length)}</small></span>${icon("ChevronRight", 21)}</button>`,
+          ({ t, list, label }) =>
+            `<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>№ ${t.n} <b>·</b> ${count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
         )
-        .join("") || "<p>Темы не найдены. Попробуй другое название.</p>";
+        .join("") ||
+      "<p>Ничего не найдено. Попробуй другое название или номер темы.</p>";
     main.querySelectorAll(".card").forEach(
       (b) =>
         (b.onclick = () => {
-          const t = topics.find((t) => t.n == b.dataset.n);
-          const go = () => start(mix(all.filter((a) => a.t === t)), t.title);
+          const { t, list, label } = groups.find((g) => g.t.n == b.dataset.n);
+          const go = () => start(mix(list), label);
           if (!theory) return go();
           popup(
             t.title,
@@ -144,16 +167,66 @@ function custom() {
     start(list, "Свой вариант");
   };
 }
+function taskActions(task) {
+  const url = new URL(location.href);
+  url.search = "";
+  url.hash = "task/" + task.id;
+  const issue = new URL("https://github.com/" + repo + "/issues/new");
+  const local =
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    url.protocol === "file:";
+  issue.searchParams.set(
+    "title",
+    "Ошибка в задании " + task.id + " · № " + task.t.n,
+  );
+  issue.searchParams.set(
+    "body",
+    [
+      "Задание " + task.id,
+      local ? "Локальная версия" : url.href,
+      "Версия банка — " + bankVersion,
+      "",
+      "Что нужно исправить?",
+      "",
+    ].join("\n"),
+  );
+  $("#report").href = issue.href;
+  const share = $("#share");
+  share.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url.href);
+      share.textContent = "Ссылка скопирована";
+      setTimeout(
+        () => (share.innerHTML = icon("Link", 17) + " Скопировать ссылку"),
+        2200,
+      );
+    } catch {
+      popup(
+        "Ссылка на задание",
+        '<p>Выдели и скопируй адрес.</p><input id="address" aria-label="Адрес задания" readonly>',
+      );
+      $("#address").value = url.href;
+      $("#address").select();
+    }
+  };
+}
 function start(list, title, index = 0) {
   dialog.close();
   const state = list.map(() => ({ value: "", result: null }));
-  const back = `<button class="plain back">${icon("ArrowLeft")} Назад</button>`;
+  const direct = location.hash.startsWith("#task/");
+  const leave = () => {
+    if (direct) location.hash = "home";
+    else home();
+  };
+  const back = `<button class="plain back">${icon("ArrowLeft")} ${direct ? "К тренировке" : "Назад"}</button>`;
   function show(i) {
     window.scrollTo(0, 0);
     const a = list[i],
       s = state[i];
-    main.innerHTML = `<section class="lesson">${back}<h2>${title}</h2><div class="steps">${state.map((v, j) => `<button class="${v.result === true ? "yes" : v.result === false ? "no" : ""} ${i === j ? "current" : ""}">${j + 1}</button>`).join("")}</div><article><div class="row"><strong>№ ${a.t.n} · ${a.t.title}</strong><button id="save" class="plain" aria-label="Добавить в избранное">${icon("Bookmark", 23)}</button></div><div class="question">${a.q}</div><form><input aria-label="Ответ" placeholder="Твой ответ" required autocomplete="off"><button class="primary">Проверить</button></form><p role="status"></p><details><summary>${icon("BookOpen")}Теория ${icon("ChevronDown")}</summary><p>${a.t.theory}</p></details><details id="solution"><summary>${icon("ListChecks")}Решение ${icon("ChevronDown")}</summary><p>${a.s}</p><strong>Ответ: ${String(a.a).replace(".", ",")}</strong></details></article><div class="row"><span>Задание ${i + 1} из ${list.length}</span><button id="next">${i + 1 === list.length ? "Завершить" : "Дальше"} ${icon("ArrowRight")}</button></div></section>`;
-    $(".back").onclick = home;
+    main.innerHTML = `<section class="lesson">${back}<h2 tabindex="-1">${title}</h2><div class="steps" ${list.length === 1 ? "hidden" : ""}>${state.map((v, j) => `<button class="${v.result === true ? "yes" : v.result === false ? "no" : ""} ${i === j ? "current" : ""}">${j + 1}</button>`).join("")}</div><article><div class="row"><strong>№ ${a.t.n} · ${a.skill}</strong><button id="save" class="plain" aria-label="Добавить в избранное">${icon("Bookmark", 23)}</button></div><div class="question">${a.q}</div><form><input aria-label="Ответ" placeholder="Твой ответ" aria-describedby="feedback" autocomplete="off"><button class="primary">Проверить</button></form><p id="feedback" role="status"></p><details><summary>${icon("BookOpen")}Теория ${icon("ChevronDown")}</summary><p>${a.t.theory}</p></details><details id="solution"><summary>${icon("ListChecks")}Решение ${icon("ChevronDown")}</summary><p>${a.s}</p><strong>Ответ: ${String(a.a).replace(".", ",")}</strong></details><div class="tools"><button class="plain" id="share" aria-live="polite">${icon("Link", 17)} Скопировать ссылку</button><a id="report" target="_blank" rel="noopener noreferrer" aria-label="Сообщить об ошибке на GitHub в новой вкладке">${icon("Flag", 16)} Сообщить об ошибке</a></div></article><div class="row"><span>Задание ${i + 1} из ${list.length}</span><button id="next">${i + 1 === list.length ? "Завершить" : "Дальше"} ${icon("ArrowRight")}</button></div></section>`;
+    taskActions(a);
+    $(".back").onclick = leave;
+    $(".lesson h2").focus({ preventScroll: true });
     const save = $("#save");
     function mark() {
       save.setAttribute("aria-pressed", saved.includes(a.id));
@@ -194,12 +267,17 @@ function start(list, title, index = 0) {
     };
     $("form").onsubmit = (e) => {
       e.preventDefault();
-      const value = input.value.trim().replace(",", ".").replace("−", "-");
-      if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value)) {
-        status.textContent = "Введи целое число или десятичную дробь.";
+      const value = decimal(input.value);
+      if (value === null) {
+        status.style.color = "#b44127";
+        status.textContent = !input.value.trim()
+          ? "Введи ответ."
+          : input.value.trim().length > 64
+            ? "Слишком длинный ответ. Максимум 64 символа."
+            : "Введи целое число или десятичную дробь.";
         return;
       }
-      s.result = Number(value) === a.a;
+      s.result = value === decimal(a.a);
       $(".current").className = "current " + (s.result ? "yes" : "no");
       feedback();
     };
@@ -219,19 +297,13 @@ function start(list, title, index = 0) {
           dialog.close();
           show(missed);
         };
-      $("#done").onclick = home;
+      $("#done").onclick = leave;
     };
   }
   show(index);
 }
-$("#github").onclick = () => {
-  if (repo)
-    return window.open("https://github.com/" + repo, "_blank", "noopener");
-  popup(
-    "OpenMath на GitHub",
-    "<p>Это локальный прототип. После публикации здесь откроется репозиторий проекта.</p><p>Чтобы добавить задачу, открой файл темы в папке tasks, впиши условие, ответ и решение в формате Markdown с LaTeX и предложи изменения через Pull Request.</p>",
-  );
-};
+$("#github").onclick = () =>
+  window.open("https://github.com/" + repo, "_blank", "noopener");
 window.onhashchange = home;
 document.querySelectorAll("header a").forEach(
   (a) =>

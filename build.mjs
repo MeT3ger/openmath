@@ -19,6 +19,7 @@ function math(s) {
     )
     .join("");
 }
+const ids = new Set();
 const topics = readdirSync("tasks")
   .filter((f) => f.endsWith(".md"))
   .sort()
@@ -36,15 +37,24 @@ const topics = readdirSync("tasks")
       !rows.length
     )
       throw Error(f);
-    const ids = new Set();
+
     const tasks = rows.map((row) => {
       const match = row
         .trim()
-        .match(/^([\w-]+)\n([\s\S]+?)\nОтвет: (-?\d+(?:\.\d+)?)\n([\s\S]+)$/);
-      if (!match || ids.has(match[1])) throw Error(f + " " + row);
-      const [, id, q, a, s] = match;
+        .match(
+          /^([\w-]+)(?: \| ([^|\n]+))?\n([\s\S]+?)\nОтвет: (-?\d+(?:\.\d+)?)\n([\s\S]+)$/,
+        );
+      if (!match)
+        throw Error(f + " — неверный формат блока " + row.split("\n")[0]);
+      const [, key, label, q, a, s] = match;
+      // Старые заголовки без навыка имели короткий ID внутри темы.
+      const id = label ? key : n + "-" + key;
+      const skill = label?.trim() ?? title.slice(2);
+      if (ids.has(id)) throw Error("Повтор ID " + id);
+      if (!skill || !q.trim() || !s.trim() || a.length > 64)
+        throw Error(f + " — проверь навык, условие, ответ и решение " + id);
       ids.add(id);
-      return { id: n + "-" + id, q: math(q), a: Number(a), s: math(s) };
+      return { id, skill: html(skill), q: math(q), a, s: math(s) };
     });
     return {
       n,
@@ -55,6 +65,8 @@ const topics = readdirSync("tasks")
   });
 const icons = {};
 for (const key of [
+  "Link",
+  "Flag",
   "Shuffle",
   "SlidersHorizontal",
   "Search",
@@ -102,7 +114,7 @@ for (const lang of ["latin", "cyrillic"])
       "-wght-normal.woff2",
     "dist/" + lang + ".woff2",
   );
-for (const p of ["app.js", "style.css", "hero.svg", "index.html"])
+for (const p of ["answers.js", "app.js", "style.css", "hero.svg", "index.html"])
   copy(p, "dist/" + p);
 copy("LICENSE", "dist/MIT.txt");
 copy("LICENSE-CONTENT.txt", "dist/LICENSE-CONTENT.txt");
@@ -118,7 +130,9 @@ write(
     ", icons=" +
     JSON.stringify(icons) +
     ", repo=" +
-    JSON.stringify(process.env.GITHUB_REPOSITORY || ""),
+    JSON.stringify(process.env.GITHUB_REPOSITORY || "MeT3ger/openmath") +
+    ", bankVersion=" +
+    JSON.stringify(process.env.GITHUB_SHA || "локальная сборка"),
 );
 console.log(
   topics.length,

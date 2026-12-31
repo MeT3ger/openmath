@@ -542,3 +542,63 @@ footer a {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.steps[hidden] {
+  display: none;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.tools a,
+.tools button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--green);
+  min-height: 38px;
+}
+.tools a {
+  color: #556171;
+}
+.tools a:hover {
+  text-decoration: underline;
+}
+#address {
+  width: 100%;
+}
+.lesson h2:focus {
+  outline: none;
+}
+.lesson .row {
+  gap: 10px;
+}
+.lesson .row strong {
+  overflow-wrap: anywhere;
+}
+.lesson .row button {
+  flex: none;
+}
+#save {
+  padding: 8px;
+}
+.search {
+  width: min(310px, 100%);
+}
+@media (max-width: 700px) {
+  .search {
+    width: 100%;
+  }
+  .lesson > .row button {
+    padding: 10px;
+  }
+  .lesson > .row {
+    font-size: 13px;
+  }
+}
