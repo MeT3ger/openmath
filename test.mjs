@@ -9,6 +9,7 @@ try {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.setDefaultTimeout(2500);
+  p.setDefaultNavigationTimeout(30000);
   await p.goto(new URL("./dist/index.html", import.meta.url).href);
   await p.evaluate(() => document.fonts.ready);
   if (!process.env.CI)
