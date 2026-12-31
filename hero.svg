@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" fill="none">
+<defs>
+<pattern id="grid" width="29" height="29" patternUnits="userSpaceOnUse"><path d="M29 0H0V29" stroke="#52b794" opacity=".35"/></pattern>
+<linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".5" stop-color="white"/></linearGradient>
+<mask id="m"><rect width="480" height="300" fill="url(#fade)"/></mask>
+<linearGradient id="right" x2=".8" y2="1"><stop stop-color="#46dbaa"/><stop offset="1" stop-color="#07ad7b"/></linearGradient>
+<linearGradient id="left" x2="0" y2="1"><stop stop-color="#c2ffe1"/><stop offset="1" stop-color="#68e7b5"/></linearGradient>
+<path id="star" d="M0-12Q1-1 11 0Q1 1 0 12Q-1 1-11 0Q-1-1 0-12" fill="#04936c"/>
+</defs>
+<rect width="480" height="300" fill="url(#grid)" mask="url(#m)"/>
+<path d="M109 213L244 278 391 206 260 154Z" fill="#8ce5bc" opacity=".32"/>
+<g stroke="#066d55" stroke-width="1.9" stroke-linejoin="round">
+<path d="M146 96L252 45 357 96 250 150Z" fill="#e7fff3"/>
+<path d="M146 96L250 150V263L146 207Z" fill="url(#left)"/>
+<path d="M250 150L357 96V207L250 263Z" fill="url(#right)"/>
+<path d="M252 45V156L146 207M252 156L357 207" stroke-width="1.4" stroke-dasharray="5 5" opacity=".75"/>
+<path d="M146 207L357 96" stroke-dasharray="5 5" stroke-width="1.4"/>
+<path d="M146 96L357 96" stroke-dasharray="4 5" stroke-width="1.2" opacity=".6"/>
+<g fill="#00634c" stroke="none">
+<circle cx="146" cy="96" r="4"/><circle cx="252" cy="45" r="4"/><circle cx="357" cy="96" r="4"/><circle cx="146" cy="207" r="4"/><circle cx="357" cy="207" r="4"/><circle cx="250" cy="150" r="4"/><circle cx="250" cy="263" r="4"/>
+</g></g>
+<g fill="#146951" font-family="Georgia,serif" font-style="italic" font-size="22">
+<text x="123" y="157">a</text><text x="300" y="252">a</text><text x="183" y="256">a</text>
+<text x="51" y="79" transform="rotate(-10 51 79)" font-size="27">V = a³</text>
+<text x="370" y="62" transform="rotate(9 370 62)" font-size="26">√3</text>
+</g>
+<use href="#star" x="78" y="194"/><use href="#star" transform="translate(404 178) scale(1.25)"/><use href="#star" transform="translate(170 35) scale(.64)"/>
+<path d="M61 131h13m-6.5-6.5v13m261 137h12m-6-6v12m90-172h12m-6-6v12" stroke="#24ad7d" stroke-width="2" stroke-linecap="round"/>
+</svg>
