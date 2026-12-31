@@ -120,6 +120,64 @@ try {
     assert.notEqual(await p.url(), base + "#task/" + id);
   }
   await p.goto(base + "#home");
+  await p.goto(base + "#equations");
+  await p.waitForSelector("#subtype");
+  await click("#close");
+  await click('[data-n="9"]');
+  await p.selectOption("#subtype", "full");
+  await p.fill("#amount", "20");
+  await click("#practice");
+  assert.equal(await p.locator(".steps button").count(), 20);
+  await click("#more");
+  assert.equal(await p.locator(".steps button").count(), 21);
+  assert.match(await p.getAttribute("#report", "href"), /e1-full-/);
+  await click(".back");
+  await click("#generator");
+  await p.selectOption("#subtype", "mix");
+  await p.fill("#amount", "11");
+  await click("#practice");
+  const types = new Set();
+  for (let i = 0; i < 11; i++) {
+    await p.locator(".steps button").nth(i).click();
+    const issue = new URL(await p.getAttribute("#report", "href"));
+    const id = issue.searchParams.get("title").split(" ")[3];
+    types.add(id.split("-")[1]);
+    const answer = await p.evaluate((id) => resolveTask(id).a, id);
+    await p.fill("form input", answer.replace(".", ","));
+    await click("form button");
+    assert.equal(await p.innerText("#feedback"), "Верно!");
+    await click("#solution summary");
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      320,
+    );
+  }
+  assert.equal(types.size, 11);
+  assert.ok(
+    await p.evaluate(() =>
+      ["mix", "linear", "quadratic", ...equations.keys].every((key) => {
+        const list = equationSet(key, 20);
+        return (
+          list.length === 20 &&
+          new Set(list.map((item) => item.expr)).size === 20 &&
+          list.every((item) => equations.types(key).includes(item.subtype))
+        );
+      }),
+    ),
+  );
+  await p.goto(base + "#task/e1-full-0");
+  await p.reload();
+  await p.fill("form input", "1");
+  await click("form button");
+  assert.match(await p.innerText("#feedback"), /неверно/);
+  await p.fill("form input", "0,5");
+  await click("form button");
+  assert.equal(await p.innerText("#feedback"), "Верно!");
+  await click("#save");
+  await click('a[href="#saved"]');
+  await p.locator(".card").last().click();
+  assert.match(await p.getAttribute("#report", "href"), /e1-full-0/);
+  await click(".brand");
   await click("#generator");
   await p.selectOption("#template", "paper");
   await click("#practice");

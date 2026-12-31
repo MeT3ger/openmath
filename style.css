@@ -826,3 +826,59 @@ footer a {
     font-size: 12px;
   }
 }
+#equation-controls {
+  margin-top: 18px;
+}
+#subtype {
+  display: block;
+  background: white;
+  border: 1px solid var(--line);
+  width: 100%;
+  border-radius: 10px;
+  padding: 12px 8px;
+  font: inherit;
+  font-size: 15px;
+  color: inherit;
+  margin: 8px 0 12px;
+}
+#eq-preview {
+  background: #eaf8f3;
+  font-size: 14px;
+  color: #205546;
+  padding: 14px;
+  border-radius: 10px;
+}
+#eq-preview .katex {
+  margin-left: 6px;
+}
+#original {
+  color: var(--green);
+  font-size: 14px;
+  margin-top: 12px;
+}
+.eq-expression {
+  padding: 18px 0;
+  font-size: 1.15em;
+  overflow-x: auto;
+}
+.eq-step {
+  display: block;
+  margin: 12px 0;
+  line-height: 1.9;
+}
+.eq-step .katex {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 3px 0;
+}
+@media (max-width: 500px) {
+  .eq-expression {
+    font-size: 0.95em;
+  }
+  .eq-step {
+    font-size: 15px;
+  }
+}

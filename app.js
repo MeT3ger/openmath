@@ -51,9 +51,95 @@ function generated(item) {
   const t = owner.topics.find((t) => t.n === item.n);
   return t ? { ...item, t, course: owner, generated: true } : null;
 }
+function equationTask(item) {
+  if (!item) return null;
+  const math = (expr) => katex.renderToString(expr, { trust: false });
+  const inline = (text) =>
+    text
+      .split("$")
+      .map((part, i) => (i % 2 ? math(part) : part))
+      .join("");
+  return generated({
+    ...item,
+    q:
+      'Реши уравнение<div class="eq-expression">' +
+      math(item.expr) +
+      "</div>" +
+      (item.target ? "В ответ запиши <b>" + item.target + "</b> корень." : ""),
+    theory: inline(item.theory),
+    s: item.steps
+      .map((step) => '<span class="eq-step">' + inline(step) + "</span>")
+      .join(""),
+  });
+}
+// Сначала по одному примеру каждого типа, затем новый круг.
+// В одной тренировке не повторяем уравнение даже при другом выборе корня.
+function equationSet(mode, amount, exclude = []) {
+  const used = new Set(exclude.map((id) => equations.parse(id)?.expr));
+  const result = [];
+  const keys = equations.types(mode);
+  while (result.length < amount && keys.length) {
+    for (const key of mix(keys)) {
+      const size = equations.templates[key].size;
+      const offset = Math.floor(Math.random() * size);
+      let found = false;
+      for (let i = 0; i < size; i++) {
+        const item = equations.create(key, (offset + i) % size);
+        if (used.has(item.expr)) continue;
+        used.add(item.expr);
+        result.push(equationTask(item));
+        found = true;
+        break;
+      }
+      if (!found) keys.splice(keys.indexOf(key), 1);
+      if (result.length === amount) break;
+    }
+  }
+  return result;
+}
+function equationControls() {
+  const groups = { linear: "Линейные", quadratic: "Квадратные" };
+  return `<div id="equation-controls"><label for="subtype">Тип уравнения</label>
+ <select id="subtype"><option value="mix">Все типы вперемешку</option>${Object.entries(
+   groups,
+ )
+   .map(
+     ([key, label]) =>
+       `<optgroup label="${label}"><option value="${key}">Все ${label.toLowerCase()}</option>${equations
+         .types(key)
+         .map(
+           (k) =>
+             `<option value="${k}">${equations.templates[k].label}</option>`,
+         )
+         .join("")}</optgroup>`,
+   )
+   .join("")}</select>
+ <div id="eq-preview" aria-live="polite"></div></div>`;
+}
+function configureEquations(mode) {
+  const select = $("#subtype");
+  select.value = mode;
+  select.onchange = () => {
+    const key = select.value;
+    const items = equations.types(key);
+    const item = equations.create(items[0], 17);
+    $("#eq-preview").innerHTML =
+      items.length === 1
+        ? "Пример " + katex.renderToString(item.expr)
+        : (key === "mix"
+            ? "7 линейных и 4 квадратных подтипа"
+            : key === "linear"
+              ? "7 видов линейных уравнений"
+              : "4 вида квадратных уравнений") +
+          ". Сначала по одному заданию каждого вида.";
+  };
+  select.onchange();
+}
+
 function resolveTask(id) {
   return (
     bank.find((a) => a.id === id) ||
+    equationTask(equations.parse(id)) ||
     generated(ogeGenerators.parse(id) || ogeBlocks.parse(id))
   );
 }
@@ -63,7 +149,8 @@ function makeBlock(key = mix(ogeBlocks.keys)[0], previous = "") {
   );
   return ogeBlocks.make(key, mix(ids)[0]).map(generated);
 }
-function generateSet(n, amount, exclude = []) {
+function generateSet(n, amount, exclude = [], mode = "mix") {
+  if (n === 9) return equationSet(mode, amount, exclude);
   const indexes = Array.from(
     { length: ogeGenerators.size(n) },
     (_, i) => i,
@@ -72,16 +159,22 @@ function generateSet(n, amount, exclude = []) {
     .slice(0, amount)
     .map((i) => generated(ogeGenerators.create(n, i)));
 }
-function generatorDialog() {
+function generatorDialog(mode = "mix", examples = null) {
+  dialog.close();
   popup(
-    "Генератор задач",
-    `<p>Выбери одну тему для тренировки с новыми данными.</p>
+    examples ? "№ 9 · Уравнения" : "Генератор задач",
+    `<div ${examples ? "hidden" : ""}><p>Выбери одну тему для тренировки с новыми данными.</p>
   <label for="template">Задание ОГЭ</label>
-  <select id="template">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}${ogeGenerators.numbers.map((n) => `<option value="${n}" ${n === 9 ? "selected" : ""}>№ ${n} · ${ogeGenerators.name(n)}</option>`).join("")}</select>
+  <select id="template">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}${ogeGenerators.numbers.map((n) => `<option value="${n}" ${n === 9 ? "selected" : ""}>№ ${n} · ${n === 9 ? "Уравнения" : ogeGenerators.name(n)}</option>`).join("")}</select></div>
+  ${equationControls()}
   <label class="row quantity">Количество заданий<input id="amount" type="number" min="1" max="20" required value="5"></label>
-  <button class="primary" id="practice">${icon("Shuffle")} Сгенерировать</button>`,
+  <button class="primary" id="practice">${icon("Shuffle")} Сгенерировать</button>${examples ? '<button class="plain" id="original">Решать примеры из банка OpenMath</button>' : ""}`,
   );
+  configureEquations(mode);
+  if (examples)
+    $("#original").onclick = () => start(mix(examples), "Уравнения");
   $("#template").onchange = () => {
+    $("#equation-controls").hidden = $("#template").value !== "9";
     const story = ogeBlocks.keys.includes($("#template").value);
     $("#amount").disabled = story;
     if (story) $("#amount").value = 5;
@@ -92,7 +185,9 @@ function generatorDialog() {
       return start(makeBlock(key), ogeBlocks.name(key));
     if (!$("#amount").reportValidity()) return;
     const n = Number($("#template").value);
-    start(generateSet(n, Number($("#amount").value)), ogeGenerators.name(n));
+    const subtype = $("#subtype").value;
+    const title = n === 9 ? "Уравнения" : ogeGenerators.name(n);
+    start(generateSet(n, Number($("#amount").value), [], subtype), title);
   };
 }
 function formatHint(a) {
@@ -109,7 +204,7 @@ function formatHint(a) {
 function randomList() {
   return topics.flatMap((t) => {
     if (course.id === "math-oge" && ogeGenerators.numbers.includes(t.n)) {
-      if ([7, 11, 13, 19].includes(t.n) || Math.random() < 0.5)
+      if ([7, 9, 11, 13, 19].includes(t.n) || Math.random() < 0.5)
         return generateSet(t.n, 1);
     }
     const list = all.filter((a) => a.t === t && a.id !== "10-rain");
@@ -224,7 +319,7 @@ function home() {
   if (!theory) {
     $("#random").onclick = () => start(randomList(), "Случайный вариант");
     $("#custom").onclick = custom;
-    if ($("#generator")) $("#generator").onclick = generatorDialog;
+    if ($("#generator")) $("#generator").onclick = () => generatorDialog();
   }
   function render() {
     const norm = (text) => text.toLowerCase().replaceAll("ё", "е").trim();
@@ -255,7 +350,7 @@ function home() {
       groups
         .map(
           ({ t, list, label }) =>
-            `<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>${course.id === "math-oge" ? "№ " + (t.grouped ? "1–5" : t.n) + " <b>·</b> " : ""}${t.grouped && list.length === t.tasks.length ? "7 сюжетов · 5 вопросов" : count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
+            `<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>${course.id === "math-oge" ? "№ " + (t.grouped ? "1–5" : t.n) + " <b>·</b> " : ""}${course.id === "math-oge" && t.n === 9 && list.length === t.tasks.length ? "11 подтипов · генератор" : t.grouped && list.length === t.tasks.length ? "7 сюжетов · 5 вопросов" : count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
         )
         .join("") ||
       "<p>Ничего не найдено. Попробуй другое название или номер темы.</p>";
@@ -264,6 +359,14 @@ function home() {
         (b.onclick = () => {
           const { t, list, label } = groups.find((g) => g.t.n == b.dataset.n);
           const go = () => {
+            if (course.id === "math-oge" && t.n === 9) {
+              const mode = q.includes("линейн")
+                ? "linear"
+                : q.includes("квадратн")
+                  ? "quadratic"
+                  : "mix";
+              return generatorDialog(mode, list);
+            }
             if (!t.grouped) return start(mix(list), label);
             const groups = groupsOf(list);
             if (groups.length === 1) return start(groups[0], label);
@@ -313,6 +416,10 @@ function home() {
   }
   $("input").oninput = render;
   render();
+  if (path === "equations") {
+    history.replaceState(null, "", "#home");
+    main.querySelector('[data-n="9"]').click();
+  }
 }
 function popup(title, body) {
   dialog.innerHTML = `<div class="row"><h2>${title}</h2><button class="plain" aria-label="Закрыть" id="close">${icon("X")}</button></div>${body}`;
@@ -335,7 +442,11 @@ function custom() {
     block = selected.some((t) => t.grouped) ? makeBlock() : [];
     pools = selected
       .filter((t) => !t.grouped)
-      .map((t) => mix(all.filter((a) => a.t === t)));
+      .map((t) =>
+        course.id === "math-oge" && t.n === 9
+          ? equationSet("mix", 20)
+          : mix(all.filter((a) => a.t === t)),
+      );
     const max = pools.flat().length + block.length;
     num.max = max;
     num.min = Math.max(1, pools.length + block.length);
@@ -419,6 +530,7 @@ function start(list, title, index = 0) {
       ([1, 7, 11, 13, 19].includes(a.t.n) || a.id === "10-rain");
     main.innerHTML = `<section class="lesson"><div class="row lesson-context">${back}<small>${titleFor(course)}</small></div><h2 tabindex="-1">${title}</h2><div class="steps" ${list.length === 1 ? "hidden" : ""}>${state.map((v, j) => `<button class="${v.result === true ? "yes" : v.result === false ? "no" : ""} ${i === j ? "current" : ""}">${j + 1}</button>`).join("")}</div><article><div class="row"><strong>${numberFor(a)}${a.skill}${intro ? "<small>Разминка</small>" : a.generated ? "<small>Сгенерировано</small>" : ""}</strong><button id="save" class="plain" aria-label="Добавить в избранное">${icon("Bookmark", 23)}</button></div>${a.context ? `<div class="context">${a.context}</div>` : ""}<div class="question">${a.q}${formatHint(a) ? "<small>" + formatHint(a) + "</small>" : ""}</div><form><input aria-label="Ответ" placeholder="Твой ответ" aria-describedby="feedback" autocomplete="off"><button class="primary">Проверить</button></form><p id="feedback" role="status"></p><details><summary>${icon("BookOpen")}Теория ${icon("ChevronDown")}</summary><p>${a.theory || a.t.theory}</p></details><details id="solution"><summary>${icon("ListChecks")}Решение ${icon("ChevronDown")}</summary><p>${a.s}</p><strong>Ответ: ${String(a.a).replace(".", ",")}</strong></details><div class="tools">${canGenerate ? `<button class="plain" id="more">${icon("Dices", 17)} Ещё по теме</button>` : ""}<button class="plain" id="share" aria-live="polite">${icon("Link", 17)} Скопировать ссылку</button><a id="report" target="_blank" rel="noopener noreferrer" aria-label="Сообщить об ошибке на GitHub в новой вкладке">${icon("Flag", 16)} Сообщить об ошибке</a></div></article><div class="row"><span>Задание ${i + 1} из ${list.length}</span><button id="next">${i + 1 === list.length ? "Завершить" : "Дальше"} ${icon("ArrowRight")}</button></div></section>`;
     taskActions(a);
+    if (a.subtype) $("#more").lastChild.textContent = " Ещё такого типа";
     if (
       a.block &&
       i === list.length - 1 &&
@@ -441,6 +553,7 @@ function start(list, title, index = 0) {
           a.t.n,
           1,
           list.map((t) => t.id),
+          a.subtype || "mix",
         );
         if (!extra) {
           popup(
