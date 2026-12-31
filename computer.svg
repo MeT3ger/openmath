@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" fill="none">
+<defs>
+<pattern id="grid" width="29" height="29" patternUnits="userSpaceOnUse"><path d="M29 0H0V29" stroke="#52b794" opacity=".35"/></pattern>
+<linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".5" stop-color="white"/></linearGradient>
+<mask id="m"><rect width="480" height="300" fill="url(#fade)"/></mask>
+<linearGradient id="screen" x2=".9" y2="1"><stop stop-color="#73e8bc"/><stop offset="1" stop-color="#00a472"/></linearGradient>
+<path id="star" d="M0-12Q1-1 11 0Q1 1 0 12Q-1 1-11 0Q-1-1 0-12" fill="#04936c"/>
+</defs>
+<rect width="480" height="300" fill="url(#grid)" mask="url(#m)"/>
+<ellipse cx="246" cy="237" rx="156" ry="18" fill="#b7eed8"/>
+<g stroke="#08644c" stroke-width="2" stroke-linejoin="round">
+<rect x="124" y="57" width="239" height="157" rx="13" fill="#f3fffa"/>
+<rect x="136" y="70" width="215" height="130" rx="6" fill="url(#screen)"/>
+<path d="M124 211H363L393 231H94Z" fill="#f3fffa"/>
+<path d="M94 231H393Q392 241 381 241H106Q95 241 94 231" fill="#62dca8"/>
+<path d="M222 219H266L272 225H216Z" fill="#b3f6da"/>
+<path d="M214 107L181 134 214 161M274 107L307 134 274 161M254 97L234 171" stroke-width="9" stroke-linecap="round" stroke="#f4fffc"/>
+</g>
+<use href="#star" x="82" y="111"/><use href="#star" x="402" y="174"/><use href="#star" x="338" y="31"/>
+<g fill="#087557" font-family="monospace" font-size="22"><text x="89" y="62" transform="rotate(-13 89 62)">1010</text><text x="380" y="104" transform="rotate(10 380 104)">01</text></g>
+</svg>

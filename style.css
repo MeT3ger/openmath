@@ -602,3 +602,113 @@ footer a {
     font-size: 13px;
   }
 }
+.courses,
+.courses > div,
+.courses a {
+  display: flex;
+  align-items: center;
+}
+.courses {
+  justify-content: space-between;
+  margin-bottom: 22px;
+  gap: 12px;
+}
+.courses > div {
+  padding: 4px;
+  background: #ecf0f2;
+  border-radius: 13px;
+}
+.courses a {
+  gap: 7px;
+  border-radius: 10px;
+  font-size: 15px;
+  color: #435260;
+  padding: 9px 16px;
+  font-weight: 700;
+  justify-content: center;
+}
+.courses a:hover {
+  color: var(--green);
+}
+.courses [aria-current] {
+  background: white;
+  box-shadow: 0 1px 4px #2738451c;
+  color: #007956;
+}
+.context {
+  margin-top: 18px;
+  padding: 16px;
+  background: #eaf8f3;
+  border-radius: 12px;
+  line-height: 1.65;
+}
+.graph {
+  display: block;
+  width: min(285px, 100%);
+  margin: 15px auto;
+}
+.story {
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.lesson-context {
+  margin-bottom: 18px;
+}
+.lesson-context .back,
+.lesson-context small {
+  margin: 0;
+}
+.lesson-context small {
+  text-align: right;
+}
+.hero.info h1 {
+  font-size: clamp(32px, 3.6vw, 48px);
+}
+@media (min-width: 701px) {
+  .hero.info {
+    background-image: url(computer.svg);
+  }
+  main.wrap {
+    padding-top: 24px;
+  }
+}
+@media (max-width: 820px) {
+  .courses a {
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .courses {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .courses a {
+    flex: auto;
+    padding: 9px 3px;
+    font-size: clamp(12px, 3.5vw, 15px);
+    gap: 4px;
+  }
+  .hero.info h1 {
+    font-size: clamp(21px, 6.4vw, 35px);
+  }
+  .hero p {
+    font-size: clamp(13px, 3.65vw, 15px);
+  }
+  .lesson-context small {
+    font-size: 12px;
+  }
+  .context {
+    padding: 12px;
+    font-size: 15px;
+  }
+  .question {
+    line-height: 1.65;
+  }
+  .katex {
+    font-size: 1.09em;
+  }
+}

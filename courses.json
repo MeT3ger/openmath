@@ -1,0 +1,65 @@
+[
+  {
+    "id": "math-oge",
+    "subject": "math",
+    "exam": "ОГЭ",
+    "folder": "tasks",
+    "icons": {
+      "1": "Bus",
+      "12": "Ruler",
+      "13": "ListFilter",
+      "14": "ListOrdered",
+      "15": "Triangle",
+      "16": "CircleDot",
+      "17": "Square",
+      "18": "Grid3x3",
+      "19": "ListChecks"
+    }
+  },
+  {
+    "id": "math-base",
+    "subject": "math",
+    "exam": "ЕГЭ",
+    "folder": "tasks/math-base",
+    "icons": {
+      "1": "Percent",
+      "2": "Clock",
+      "3": "Ruler"
+    },
+    "level": "База"
+  },
+  {
+    "id": "math-profile",
+    "subject": "math",
+    "exam": "ЕГЭ",
+    "folder": "tasks/math-profile",
+    "icons": {
+      "1": "MoveUpRight",
+      "2": "ChartSpline",
+      "3": "SquareFunction"
+    },
+    "level": "Профиль"
+  },
+  {
+    "id": "info-oge",
+    "subject": "info",
+    "exam": "ОГЭ",
+    "folder": "tasks/info-oge",
+    "icons": {
+      "1": "Binary",
+      "2": "Network",
+      "3": "FileText"
+    }
+  },
+  {
+    "id": "info-ege",
+    "subject": "info",
+    "exam": "ЕГЭ",
+    "folder": "tasks/info-ege",
+    "icons": {
+      "1": "WholeWord",
+      "2": "Image",
+      "3": "Repeat"
+    }
+  }
+]

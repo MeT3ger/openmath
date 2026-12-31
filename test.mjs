@@ -15,10 +15,7 @@ try {
     await p.screenshot({ path: "dist/preview.png", fullPage: true });
   const click = (s) => p.locator(s).first().click();
   await click("#random");
-  assert.equal(
-    await p.locator(".steps button").count(),
-    await p.evaluate(() => topics.length),
-  );
+  assert.equal(await p.locator(".steps button").count(), 19);
   await click("#save");
   await click('a[href="#saved"]');
   await click(".card");
@@ -27,7 +24,7 @@ try {
   await click(".back");
   await click(".brand");
   await click("#custom");
-  await click(".choice");
+  await click(".choice:nth-of-type(3)");
   await click(".choice:nth-of-type(2)");
   await click("#go");
   assert.equal(await p.locator(".steps button").count(), 4);
@@ -95,6 +92,75 @@ try {
   await p.waitForSelector("main h2:text('Задание не найдено')");
   await click("main a");
   await p.waitForSelector("#random");
+  await click('.courses a[href="#info-oge"]');
+  await p.waitForSelector('h1:text("ОГЭ по информатике")');
+  await click('.courses a[href="#info-ege"]');
+  await p.waitForSelector('h1:text("ЕГЭ по информатике")');
+  await p.reload();
+  await click('nav a[href="#info-ege/saved"]');
+  await p.waitForSelector('main p:text("закладку")');
+  await click(".brand");
+  await click("#random");
+  assert.equal(await p.locator(".steps button").count(), 3);
+  await click("#save");
+  await click('nav a[href="#info-ege/saved"]');
+  await p.waitForSelector(".card");
+  assert.equal(await p.locator(".card").count(), 1);
+  await click(".brand");
+  await click('.courses a[href="#math-base"]');
+  await click('.courses a[href="#math-profile"]');
+  await click('nav a[href="#math-profile/theory"]');
+  await p.waitForSelector('main h2:text("Теория")');
+  await click(".card");
+  await click("#go");
+  assert.match(await p.innerText(".lesson-context"), /Профиль/);
+  await p.goto(base + "#home");
+  await click("#custom");
+  await click(".choice");
+  await click(".choice:nth-of-type(2)");
+  assert.equal(await p.inputValue(".quantity input"), "6");
+  await click("#go");
+  const context = await p.innerText(".context");
+  for (let i = 1; i <= 5; i++) {
+    assert.equal(await p.innerText(".context"), context);
+    assert.ok((await p.innerText("article strong")).startsWith("№ " + i + " "));
+    await click("#next");
+  }
+  assert.equal(await p.locator(".context").count(), 0);
+  await click(".back");
+  await click('[data-n="1"]');
+  await click(".story");
+  assert.equal(await p.locator(".steps button").count(), 5);
+  await p.goto(base + "#task/oge-claims-a");
+  await p.waitForSelector('#report[href*="oge-claims-a"]');
+  await p.fill("form input", "13.0");
+  await click("form button");
+  assert.match(await p.innerText("#feedback"), /цифр/);
+  const failed = await p.evaluate(async () => {
+    const failures = [];
+    for (const item of bank) {
+      const hash = "#task/" + item.id;
+      if (location.hash !== hash)
+        await new Promise((resolve) => {
+          window.addEventListener("hashchange", resolve, { once: true });
+          location.hash = hash;
+        });
+      document.querySelectorAll("details").forEach((el) => (el.open = true));
+      const input = document.querySelector("form input");
+      input.value = item.a;
+      input.dispatchEvent(new Event("input"));
+      document.querySelector("form").requestSubmit();
+      if (
+        course !== item.course ||
+        document.documentElement.scrollWidth > 320 ||
+        document.querySelector("#feedback").textContent !== "Верно!" ||
+        !document.querySelector("#report").href.includes(item.id)
+      )
+        failures.push([item.id, document.documentElement.scrollWidth]);
+    }
+    return failures;
+  });
+  assert.deepEqual(failed, []);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

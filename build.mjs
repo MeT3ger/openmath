@@ -20,51 +20,138 @@ function math(s) {
     .join("");
 }
 const ids = new Set();
-const topics = readdirSync("tasks")
-  .filter((f) => f.endsWith(".md"))
-  .sort()
-  .map((f) => {
-    const n = parseInt(f);
-    const [head, ...rows] = file("tasks/" + f)
-      .replaceAll("\r", "")
-      .trim()
-      .split(/^## /m);
-    const [title, ...intro] = head.split("\n");
-    if (
-      !/^\d\d\.md$/.test(f) ||
-      !title.startsWith("# ") ||
-      !intro.join("").trim() ||
-      !rows.length
-    )
-      throw Error(f);
-
-    const tasks = rows.map((row) => {
-      const match = row
+function diagram(text) {
+  if (!text.startsWith("[grid ")) return math(text);
+  const match = text.match(
+    /^\[grid ([0-8],[0-6](?: [0-8],[0-6]){1,7})\] (.+)$/,
+  );
+  if (!match) throw Error("Проверь координаты сетки: " + text);
+  const points = match[1].split(" ");
+  const coords = points.map((pair) => pair.split(",").map(Number));
+  const lines =
+    Array.from({ length: 9 }, (_, x) => "M" + x + " 0v6").join("") +
+    Array.from({ length: 7 }, (_, y) => "M0 " + y + "h8").join("");
+  const tag = points.length === 2 ? "polyline" : "polygon";
+  return (
+    math(match[2]) +
+    '<svg class="graph" role="img" aria-label="Координаты точек от левого нижнего угла ' +
+    points.map((x) => "(" + x.replace(",", " и ") + ")").join(", ") +
+    '" viewBox="-.2 -.2 8.4 6.4"><g transform="translate(0 6) scale(1 -1)"><path stroke="#abc6c2" stroke-width=".025" d="' +
+    lines +
+    '"/><' +
+    tag +
+    ' points="' +
+    match[1] +
+    '" stroke="#007953" fill="#00ad791a" stroke-width=".085"/>' +
+    coords
+      .map(
+        ([x, y]) =>
+          '<circle cx="' + x + '" cy="' + y + '" r=".105" fill="#00543e"/>',
+      )
+      .join("") +
+    "</g></svg>"
+  );
+}
+const catalog = JSON.parse(file("courses.json"));
+function readTopics(course) {
+  const { folder } = course;
+  return readdirSync(folder)
+    .filter((f) => f.endsWith(".md"))
+    .sort()
+    .map((f) => {
+      const n = parseInt(f);
+      const [base, ...blocks] = file(folder + "/" + f)
+        .replaceAll("\r", "")
         .trim()
-        .match(
-          /^([\w-]+)(?: \| ([^|\n]+))?\n([\s\S]+?)\nОтвет: (-?\d+(?:\.\d+)?)\n([\s\S]+)$/,
-        );
-      if (!match)
-        throw Error(f + " — неверный формат блока " + row.split("\n")[0]);
-      const [, key, label, q, a, s] = match;
-      // Старые заголовки без навыка имели короткий ID внутри темы.
-      const id = label ? key : n + "-" + key;
-      const skill = label?.trim() ?? title.slice(2);
-      if (ids.has(id)) throw Error("Повтор ID " + id);
-      if (!skill || !q.trim() || !s.trim() || a.length > 64)
-        throw Error(f + " — проверь навык, условие, ответ и решение " + id);
-      ids.add(id);
-      return { id, skill: html(skill), q: math(q), a, s: math(s) };
+        .split(/^### /m);
+      const [head, ...plain] = base.split(/^## /m);
+      const grouped = course.id === "math-oge" && n === 1;
+      if (grouped !== Boolean(blocks.length) || (grouped && plain.length))
+        throw Error("Проверь блоки " + f);
+      const rows = grouped
+        ? blocks.flatMap((block, group) => {
+            const [context, ...items] = block.split(/^## /m);
+            if (!context.trim() || items.length !== 5)
+              throw Error("В блоке должно быть пять задач");
+            return items.map((row, i) => ({
+              row,
+              group,
+              context: math(context),
+              position: i + 1,
+            }));
+          })
+        : plain.map((row) => ({ row }));
+      const [title, ...intro] = head.split("\n");
+      if (
+        !/^\d\d\.md$/.test(f) ||
+        !title.startsWith("# ") ||
+        !intro.join("").trim() ||
+        !rows.length
+      )
+        throw Error(f);
+
+      const tasks = rows.map(({ row, ...meta }) => {
+        const match = row
+          .trim()
+          .match(
+            /^([\w-]+)(?: \| ([^|\n]+))?\n([\s\S]+?)\nОтвет: (-?\d+(?:\.\d+)?)\n([\s\S]+)$/,
+          );
+        if (!match)
+          throw Error(f + " — неверный формат блока " + row.split("\n")[0]);
+        const [, key, label, q, a, s] = match;
+        // Старые заголовки без навыка имели короткий ID внутри темы.
+        const id = label ? key : n + "-" + key;
+        const skill = label?.trim() ?? title.slice(2);
+        if (ids.has(id)) throw Error("Повтор ID " + id);
+        if (!skill || !q.trim() || !s.trim() || a.length > 64)
+          throw Error(f + " — проверь навык, условие, ответ и решение " + id);
+        ids.add(id);
+        const sequence = course.id === "math-oge" && n === 19;
+        if (sequence && !/^(?:1?2?3?)$/.test(a)) throw Error(id);
+        return {
+          id,
+          ...meta,
+          sequence,
+          skill: html(skill),
+          q: diagram(q.trim()),
+          a,
+          s: math(s),
+        };
+      });
+      return {
+        n,
+        grouped,
+        icon: course.icons[n] || "Calculator",
+        title: html(title.slice(2)),
+        theory: math(intro.join(" ")),
+        tasks,
+      };
     });
-    return {
-      n,
-      title: html(title.slice(2)),
-      theory: math(intro.join(" ")),
-      tasks,
-    };
-  });
+}
+const courses = catalog.map((c) => ({
+  id: c.id,
+  subject: c.subject,
+  exam: c.exam,
+  level: c.level,
+  topics: readTopics(c),
+}));
+if (new Set(courses.map((c) => c.id)).size !== courses.length)
+  throw Error("Повтор ID курса");
+for (const c of courses) {
+  if (
+    !/^[a-z-]+$/.test(c.id) ||
+    !["info", "math"].includes(c.subject) ||
+    !["ОГЭ", "ЕГЭ"].includes(c.exam) ||
+    ![undefined, "База", "Профиль"].includes(c.level) ||
+    !c.topics.length
+  )
+    throw Error("Проверь курс " + c.id);
+}
 const icons = {};
 for (const key of [
+  ...new Set(catalog.flatMap((c) => Object.values(c.icons))),
+  "Monitor",
+  "Sigma",
   "Link",
   "Flag",
   "Shuffle",
@@ -114,7 +201,14 @@ for (const lang of ["latin", "cyrillic"])
       "-wght-normal.woff2",
     "dist/" + lang + ".woff2",
   );
-for (const p of ["answers.js", "app.js", "style.css", "hero.svg", "index.html"])
+for (const p of [
+  "answers.js",
+  "app.js",
+  "style.css",
+  "hero.svg",
+  "computer.svg",
+  "index.html",
+])
   copy(p, "dist/" + p);
 copy("LICENSE", "dist/MIT.txt");
 copy("LICENSE-CONTENT.txt", "dist/LICENSE-CONTENT.txt");
@@ -125,8 +219,8 @@ for (const pkg of ["katex", "lucide", "@fontsource-variable/manrope"])
   );
 write(
   "dist/data.js",
-  "const topics=" +
-    JSON.stringify(topics) +
+  "const courses=" +
+    JSON.stringify(courses) +
     ", icons=" +
     JSON.stringify(icons) +
     ", repo=" +
@@ -134,9 +228,4 @@ write(
     ", bankVersion=" +
     JSON.stringify(process.env.GITHUB_SHA || "локальная сборка"),
 );
-console.log(
-  topics.length,
-  "тем,",
-  topics.flatMap((t) => t.tasks).length,
-  "задач",
-);
+console.log(courses.flatMap((c) => c.topics).length, "тем,", ids.size, "задач");
