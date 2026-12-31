@@ -124,6 +124,24 @@ function check(key, index) {
       );
       break;
     }
+    case "shopping":
+    case "fuel": {
+      const [i, j, k] = params(3, 3);
+      assert.deepEqual(
+        a.slice(0, 4),
+        blocks
+          .make("routes", index)
+          .slice(0, 4)
+          .map((t) => t.a),
+      );
+      if (key === "shopping") {
+        const bills = [1, 2, 3, 4].map(
+          (c) => 2 * cells[c] + 3 * cells[5 + c] + 4 * cells[10 + c],
+        );
+        assert.equal(+a[4], Math.min(...bills));
+      } else assert.equal(+a[4], (7 * (10 + j * 2 + k)) / 10);
+      break;
+    }
     case "routes": {
       const [i, j, k] = params(3, 3),
         u = i + 1;

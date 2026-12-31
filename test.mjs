@@ -35,6 +35,7 @@ try {
   await p.fill("input", "вычисления");
   assert.equal(await p.locator(".card").count(), 1);
   await click(".card");
+  await click("#original");
   for (let i = 0; i < 4; i++) {
     const answer = await p.evaluate(
       () =>
@@ -296,6 +297,56 @@ try {
     return failures;
   });
   assert.deepEqual(failed, []);
+  await p.goto(base + "#home");
+  await click("#full");
+  assert.equal(await p.locator(".steps button").count(), 25);
+  await p.locator(".steps button").nth(23).click();
+  assert.equal(await p.locator("form").count(), 0);
+  await p.fill("textarea", "Моё доказательство");
+  await click("#solution summary");
+  await click("#yes");
+  await click("#next");
+  await p.locator(".steps button").nth(23).click();
+  assert.equal(await p.inputValue("textarea"), "Моё доказательство");
+  assert.match(await p.innerText("#feedback"), /Самопроверка/);
+  await click("#next");
+  await click("#next");
+  assert.match(await p.innerText("dialog"), /самопроверке верно 1 из 6/);
+  await click("#done");
+  await click('[data-n="22"]');
+  await p.selectOption("#kind", "hole");
+  await click("#practice");
+  await click("#more");
+  assert.match(await p.getAttribute("#report", "href"), /v1-22-hole-/);
+  await click(".back");
+  const issues = await p.evaluate(() => {
+    const problems = [];
+    for (const [n, types] of Object.entries(variants.catalog)) {
+      for (const key of Object.keys(types)) {
+        const list = generateSet(+n, 20, [], key);
+        if (new Set(list.map((t) => t.q)).size !== 20)
+          problems.push([n, key, "duplicates"]);
+        const item = resolveTask("v1-" + n + "-" + key + "-23");
+        start([item], "Проверка");
+        document.querySelectorAll("details").forEach((el) => (el.open = true));
+        if (item.extended) document.querySelector("#yes").click();
+        else {
+          const field = document.querySelector("form input");
+          field.value = item.a.replace(".", ",");
+          field.dispatchEvent(new Event("input"));
+          document.querySelector("form").requestSubmit();
+        }
+        if (
+          !document.querySelector(".current.yes") ||
+          document.documentElement.scrollWidth > 320
+        )
+          problems.push([n, key, document.documentElement.scrollWidth]);
+      }
+    }
+    return problems;
+  });
+  assert.deepEqual(issues, []);
+
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

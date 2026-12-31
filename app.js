@@ -3,6 +3,20 @@ const main = $("main"),
   dialog = $("dialog");
 const icon = (name, size = 20) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+const extendedTopics = Object.keys(variants.names)
+  .map(Number)
+  .filter((n) => n >= 20)
+  .map((n) => ({
+    n,
+    title: variants.names[n],
+    tasks: [],
+    icon: "BookOpen",
+    theory: Object.values(variants.catalog[n])
+      .map((t) => t.label)
+      .join(" · "),
+  }));
+const courseTopics = (c) =>
+  c.id === "math-oge" ? [...c.topics, ...extendedTopics] : c.topics;
 const bank = courses.flatMap((c) =>
   c.topics.flatMap((t) => t.tasks.map((task) => ({ ...task, t, course: c }))),
 );
@@ -48,8 +62,18 @@ const groupsOf = (list) =>
 function generated(item) {
   if (!item) return null;
   const owner = courses.find((c) => c.id === "math-oge");
-  const t = owner.topics.find((t) => t.n === item.n);
-  return t ? { ...item, t, course: owner, generated: true } : null;
+  const t = courseTopics(owner).find((t) => t.n === item.n);
+  if (!t) return null;
+  if (item.id.startsWith("v1-")) {
+    const math = (text) =>
+      text.replace(/\$([^$]+)\$/g, (_, expr) =>
+        katex.renderToString(expr, { trust: false }),
+      );
+    item = { ...item, q: math(item.q), s: math(item.s) };
+  }
+  if (item.id.startsWith("g1-") && item.n !== 9)
+    item = { ...item, subtype: "basic" };
+  return { ...item, t, course: owner, generated: true };
 }
 function equationTask(item) {
   if (!item) return null;
@@ -140,7 +164,9 @@ function resolveTask(id) {
   return (
     bank.find((a) => a.id === id) ||
     equationTask(equations.parse(id)) ||
-    generated(ogeGenerators.parse(id) || ogeBlocks.parse(id))
+    generated(
+      variants.parse(id) || ogeGenerators.parse(id) || ogeBlocks.parse(id),
+    )
   );
 }
 function makeBlock(key = mix(ogeBlocks.keys)[0], previous = "") {
@@ -151,43 +177,102 @@ function makeBlock(key = mix(ogeBlocks.keys)[0], previous = "") {
 }
 function generateSet(n, amount, exclude = [], mode = "mix") {
   if (n === 9) return equationSet(mode, amount, exclude);
-  const indexes = Array.from(
-    { length: ogeGenerators.size(n) },
-    (_, i) => i,
-  ).filter((i) => !exclude.includes("g1-" + n + "-" + i));
-  return mix(indexes)
-    .slice(0, amount)
-    .map((i) => generated(ogeGenerators.create(n, i)));
+  const keys = mode === "mix" ? Object.keys(typeChoices(n)) : [mode];
+  const pools = keys.map((key) => {
+    const base = key === "basic";
+    const size = base ? ogeGenerators.size(n) : variants.catalog[n][key].size;
+    const ids = mix(Array.from({ length: size }, (_, i) => i)).filter(
+      (i) => !exclude.includes(base ? `g1-${n}-${i}` : `v1-${n}-${key}-${i}`),
+    );
+    return () => {
+      const i = ids.pop();
+      return i === undefined
+        ? null
+        : generated(
+            base ? ogeGenerators.create(n, i) : variants.create(n, key, i),
+          );
+    };
+  });
+  const list = [];
+  while (list.length < amount) {
+    const before = list.length;
+    for (const draw of mix(pools)) {
+      const task = draw();
+      if (task) list.push(task);
+      if (list.length === amount) break;
+    }
+    if (before === list.length) break;
+  }
+  return list;
 }
-function generatorDialog(mode = "mix", examples = null) {
+function typeChoices(n) {
+  return {
+    ...(n < 20 ? { basic: { label: ogeGenerators.name(n) } } : {}),
+    ...variants.catalog[n],
+  };
+}
+const topicName = (n) => (n === 9 ? "Уравнения" : variants.names[n]);
+function generatorDialog(mode = "mix", examples = null, initial = 9) {
   dialog.close();
   popup(
-    examples ? "№ 9 · Уравнения" : "Генератор задач",
-    `<div ${examples ? "hidden" : ""}><p>Выбери одну тему для тренировки с новыми данными.</p>
+    examples ? "№ " + initial + " · " + topicName(initial) : "Генератор задач",
+    `<div ${examples ? "hidden" : ""}><p>Выбери тему для тренировки с новыми данными.</p>
   <label for="template">Задание ОГЭ</label>
-  <select id="template">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}${ogeGenerators.numbers.map((n) => `<option value="${n}" ${n === 9 ? "selected" : ""}>№ ${n} · ${n === 9 ? "Уравнения" : ogeGenerators.name(n)}</option>`).join("")}</select></div>
+  <select id="template">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}${topics
+    .filter((t) => !t.grouped)
+    .map(
+      ({ n }) =>
+        `<option value="${n}" ${n === initial ? "selected" : ""}>№ ${n} · ${topicName(n)}</option>`,
+    )
+    .join("")}</select></div>
   ${equationControls()}
+  <div id="other-controls" hidden><label for="kind">Тип задачи</label><select id="kind"></select><small id="kind-note"></small></div>
   <label class="row quantity">Количество заданий<input id="amount" type="number" min="1" max="20" required value="5"></label>
-  <button class="primary" id="practice">${icon("Shuffle")} Сгенерировать</button>${examples ? '<button class="plain" id="original">Решать примеры из банка OpenMath</button>' : ""}`,
+  <button class="primary" id="practice">${icon("Shuffle")} Сгенерировать</button>${examples?.length ? '<button class="plain" id="original">Решать примеры из банка OpenMath</button>' : ""}`,
   );
-  configureEquations(mode);
-  if (examples)
-    $("#original").onclick = () => start(mix(examples), "Уравнения");
-  $("#template").onchange = () => {
-    $("#equation-controls").hidden = $("#template").value !== "9";
-    const story = ogeBlocks.keys.includes($("#template").value);
-    $("#amount").disabled = story;
-    if (story) $("#amount").value = 5;
+  configureEquations(initial === 9 ? mode : "mix");
+  if (examples?.length)
+    $("#original").onclick = () => start(mix(examples), topicName(initial));
+  const template = $("#template"),
+    kind = $("#kind");
+  template.onchange = () => {
+    const n = Number(template.value);
+    $("#equation-controls").hidden = n !== 9;
+    $("#other-controls").hidden = !n || n === 9;
+    $("#amount").disabled = !n;
+    if (!n) $("#amount").value = 5;
+    if (!n || n === 9) return;
+    const choices = typeChoices(n);
+    kind.innerHTML =
+      '<option value="mix">Все типы вперемешку</option>' +
+      Object.entries(choices)
+        .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
+        .join("");
+    if (n === initial) kind.value = mode;
+    kind.onchange = () => {
+      $("#kind-note").textContent =
+        (choices[kind.value]?.theory ||
+          "Сначала по одному заданию каждого типа.") +
+        (n >= 20
+          ? " Развёрнутое решение с самопроверкой."
+          : n === 19
+            ? " В варианте с нумерацией ОГЭ выбирается одно утверждение."
+            : "");
+    };
+    kind.onchange();
   };
+  template.onchange();
   $("#practice").onclick = () => {
-    const key = $("#template").value;
+    const key = template.value;
     if (ogeBlocks.keys.includes(key))
       return start(makeBlock(key), ogeBlocks.name(key));
     if (!$("#amount").reportValidity()) return;
-    const n = Number($("#template").value);
-    const subtype = $("#subtype").value;
-    const title = n === 9 ? "Уравнения" : ogeGenerators.name(n);
-    start(generateSet(n, Number($("#amount").value), [], subtype), title);
+    const n = Number(key);
+    const subtype = n === 9 ? $("#subtype").value : kind.value;
+    start(
+      generateSet(n, Number($("#amount").value), [], subtype),
+      topicName(n),
+    );
   };
 }
 function formatHint(a) {
@@ -202,10 +287,15 @@ function formatHint(a) {
 }
 
 function randomList() {
-  return topics.flatMap((t) => {
+  return course.topics.flatMap((t) => {
     if (course.id === "math-oge" && ogeGenerators.numbers.includes(t.n)) {
       if ([7, 9, 11, 13, 19].includes(t.n) || Math.random() < 0.5)
-        return generateSet(t.n, 1);
+        return generateSet(
+          t.n,
+          1,
+          [],
+          t.n === 19 ? mix(["basic", "facts"])[0] : "mix",
+        );
     }
     const list = all.filter((a) => a.t === t && a.id !== "10-rain");
     return t.grouped ? makeBlock() : [mix(list)[0]];
@@ -246,8 +336,8 @@ const count = (n) =>
 const badge = (t) =>
   `<span aria-hidden="true" class="badge b${course.id === "math-oge" ? t.n : 6 + t.n}">${(course.id === "math-oge" && symbols[t.n]) || icon(t.icon, 29)}</span>`;
 function hero() {
-  const size = topics.reduce((sum, t) => sum + (t.grouped ? 5 : 1), 0);
-  return `<section class="hero ${course.subject}"><h1>${heading(course)}</h1><p>${course.level ? course.level + " · " : ""}${count(all.length)} в банке · ${count(size)} в тренировке</p><div class="actions"><button class="primary" id="random">${icon("Shuffle")} Случайный вариант</button><button id="custom">${icon("SlidersHorizontal")} Собрать вариант</button></div></section>`;
+  const size = course.topics.reduce((sum, t) => sum + (t.grouped ? 5 : 1), 0);
+  return `<section class="hero ${course.subject}"><h1>${heading(course)}</h1><p>${course.level ? course.level + " · " : ""}${course.id === "math-oge" ? "Случайный вариант или тренировка по темам" : count(all.length) + " в банке · " + count(size) + " в тренировке"}</p><div class="actions"><button class="primary" id="random">${icon("Shuffle")} ${course.id === "math-oge" ? "Часть 1 · 19 заданий" : "Случайный вариант"}</button>${course.id === "math-oge" ? '<button id="full">Весь вариант · 25</button>' : ""}<button id="custom">${icon("SlidersHorizontal")} Собрать вариант</button></div></section>`;
 }
 function home() {
   dialog.close();
@@ -259,7 +349,7 @@ function home() {
     match ||
     (key === "task" && bank.find((a) => a.id === section)?.course) ||
     courses[0];
-  topics = course.topics;
+  topics = courseTopics(course);
   all = bank.filter((a) => a.course === course);
   document.title = titleFor(course) + " — OpenMath";
   const url = route(course.id);
@@ -319,6 +409,15 @@ function home() {
   if (!theory) {
     $("#random").onclick = () => start(randomList(), "Случайный вариант");
     $("#custom").onclick = custom;
+    if ($("#full"))
+      $("#full").onclick = () =>
+        start(
+          [
+            ...randomList(),
+            ...extendedTopics.flatMap((t) => generateSet(t.n, 1)),
+          ],
+          "Вариант · обе части",
+        );
     if ($("#generator")) $("#generator").onclick = () => generatorDialog();
   }
   function render() {
@@ -339,25 +438,44 @@ function home() {
             a.t === t && (matches || norm(a.skill).includes(q) || a.id === q),
         );
         const names = [...new Set(list.map((a) => a.skill))];
+        const types =
+          course.id === "math-oge" && variants.catalog[t.n]
+            ? Object.entries(typeChoices(t.n)).filter(([, v]) =>
+                norm(v.label).includes(q),
+              )
+            : [];
+        const mode = !matches && types.length === 1 ? types[0][0] : "mix";
         return {
           t,
           list,
-          label: !matches && names.length === 1 ? names[0] : t.title,
+          visible: (t.n >= 20 && matches) || (!list.length && types.length),
+          mode,
+          label:
+            mode !== "mix" && !list.length
+              ? types[0][1].label
+              : !matches && names.length === 1
+                ? names[0]
+                : t.title,
         };
       })
-      .filter((g) => g.list.length);
+      .filter((g) => g.list.length || g.visible);
     $(".grid").innerHTML =
       groups
         .map(
           ({ t, list, label }) =>
-            `<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>${course.id === "math-oge" ? "№ " + (t.grouped ? "1–5" : t.n) + " <b>·</b> " : ""}${course.id === "math-oge" && t.n === 9 && list.length === t.tasks.length ? "11 подтипов · генератор" : t.grouped && list.length === t.tasks.length ? "7 сюжетов · 5 вопросов" : count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
+            `${t.n >= 20 && groups.find((g) => g.t.n >= 20)?.t === t ? '<h3 class="part">Часть 2 · самопроверка</h3>' : ""}<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>${course.id === "math-oge" ? "№ " + (t.grouped ? "1–5" : t.n) + " <b>·</b> " : ""}${course.id === "math-oge" && t.n === 9 && list.length === t.tasks.length ? "11 подтипов · генератор" : t.grouped && list.length === t.tasks.length ? "7 сюжетов · 9 типов" : course.id === "math-oge" && variants.catalog[t.n] && (list.length === t.tasks.length || !list.length) ? "Генератор · типов " + Object.keys(typeChoices(t.n)).length : count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
         )
         .join("") ||
       "<p>Ничего не найдено. Попробуй другое название или номер темы.</p>";
     main.querySelectorAll(".card").forEach(
       (b) =>
         (b.onclick = () => {
-          const { t, list, label } = groups.find((g) => g.t.n == b.dataset.n);
+          const {
+            t,
+            list,
+            label,
+            mode: kind,
+          } = groups.find((g) => g.t.n == b.dataset.n);
           const go = () => {
             if (course.id === "math-oge" && t.n === 9) {
               const mode = q.includes("линейн")
@@ -367,6 +485,12 @@ function home() {
                   : "mix";
               return generatorDialog(mode, list);
             }
+            if (
+              course.id === "math-oge" &&
+              !t.grouped &&
+              (list.length === t.tasks.length || !list.length)
+            )
+              return generatorDialog(kind, list, t.n);
             if (!t.grouped) return start(mix(list), label);
             const groups = groupsOf(list);
             if (groups.length === 1) return start(groups[0], label);
@@ -443,8 +567,8 @@ function custom() {
     pools = selected
       .filter((t) => !t.grouped)
       .map((t) =>
-        course.id === "math-oge" && t.n === 9
-          ? equationSet("mix", 20)
+        course.id === "math-oge"
+          ? generateSet(t.n, 20)
           : mix(all.filter((a) => a.t === t)),
       );
     const max = pools.flat().length + block.length;
@@ -522,8 +646,7 @@ function start(list, title, index = 0) {
     window.scrollTo(0, 0);
     const a = list[i],
       s = state[i];
-    const canGenerate =
-      course.id === "math-oge" && ogeGenerators.numbers.includes(a.t.n);
+    const canGenerate = course.id === "math-oge" && a.t.n >= 6;
     const intro =
       !a.generated &&
       course.id === "math-oge" &&
@@ -595,76 +718,111 @@ function start(list, title, index = 0) {
       }
       mark();
     };
-    const input = $("form input"),
-      status = $("[role=status]");
-    input.value = s.value;
-    function feedback() {
-      status.textContent =
-        s.result === null
-          ? ""
-          : s.result
-            ? "Верно!"
-            : "Пока неверно. Попробуй ещё раз.";
-      status.style.color = s.result ? "#008159" : "#b44127";
-    }
-    feedback();
-    input.oninput = () => {
-      s.value = input.value;
-      s.result = null;
-      feedback();
-      $(".current").className = "current";
-    };
-    $("form").onsubmit = (e) => {
-      e.preventDefault();
-      if (a.sequence && !/^[1-3]{1,3}$/.test(input.value.trim())) {
-        status.style.color = "#b44127";
+    if (a.extended) {
+      $("form").outerHTML =
+        '<label>Твоё решение<textarea rows="4" placeholder="Запиши рассуждения здесь или реши на бумаге"></textarea></label><small>Сравни ход решения и ответ с разбором. Оценку ставишь ты. Черновик хранится до выхода из тренировки.</small>';
+      const notes = $("textarea");
+      notes.value = s.value;
+      const solution = $("#solution");
+      solution.insertAdjacentHTML(
+        "beforeend",
+        '<div class="actions"><button id="yes">Решено верно</button><button id="no">Нужно повторить</button></div>',
+      );
+      function assess(result) {
+        s.result = result;
+        $(".current").className =
+          "current " + (result === null ? "" : result ? "yes" : "no");
+        $("#feedback").textContent =
+          result === null
+            ? ""
+            : result
+              ? "Самопроверка · решено верно"
+              : "Самопроверка · нужно повторить";
+      }
+      notes.oninput = () => {
+        s.value = notes.value;
+        assess(null);
+      };
+      $("#yes").onclick = () => assess(true);
+      $("#no").onclick = () => assess(false);
+      assess(s.result);
+    } else {
+      const input = $("form input"),
+        status = $("[role=status]");
+      input.value = s.value;
+      function feedback() {
         status.textContent =
-          "Укажи от одной до трёх цифр от 1 до 3 без пробелов.";
-        return;
+          s.result === null
+            ? ""
+            : s.result
+              ? "Верно!"
+              : "Пока неверно. Попробуй ещё раз.";
+        status.style.color = s.result ? "#008159" : "#b44127";
       }
-      const raw = input.value.trim();
-      if (a.format === "digits" && !/^[0-9]+$/.test(raw)) {
-        status.style.color = "#b44127";
-        status.textContent = formatHint(a);
-        return;
-      }
-      if (
-        (a.format === "choice" && !/^[1-4]$/.test(raw)) ||
-        (a.format === "single" && !/^[1-3]$/.test(raw)) ||
-        (a.format === "match" &&
-          (!/^[1-3]{3}$/.test(raw) || new Set(raw).size !== 3))
-      ) {
-        status.style.color = "#b44127";
-        status.textContent = formatHint(a);
-        return;
-      }
-      const value = decimal(input.value);
-      if (value === null) {
-        status.style.color = "#b44127";
-        status.textContent = !input.value.trim()
-          ? "Введи ответ."
-          : input.value.trim().length > 64
-            ? "Слишком длинный ответ. Максимум 64 символа."
-            : "Введи целое число или десятичную дробь.";
-        return;
-      }
-      s.result =
-        a.sequence || a.format
-          ? input.value.trim() === a.a
-          : value === decimal(a.a);
-      $(".current").className = "current " + (s.result ? "yes" : "no");
       feedback();
-    };
+      input.oninput = () => {
+        s.value = input.value;
+        s.result = null;
+        feedback();
+        $(".current").className = "current";
+      };
+      $("form").onsubmit = (e) => {
+        e.preventDefault();
+        if (a.sequence && !/^[1-3]{1,3}$/.test(input.value.trim())) {
+          status.style.color = "#b44127";
+          status.textContent =
+            "Укажи от одной до трёх цифр от 1 до 3 без пробелов.";
+          return;
+        }
+        const raw = input.value.trim();
+        if (a.format === "digits" && !/^[0-9]+$/.test(raw)) {
+          status.style.color = "#b44127";
+          status.textContent = formatHint(a);
+          return;
+        }
+        if (
+          (a.format === "choice" && !/^[1-4]$/.test(raw)) ||
+          (a.format === "single" && !/^[1-3]$/.test(raw)) ||
+          (a.format === "match" &&
+            (!/^[1-3]{3}$/.test(raw) || new Set(raw).size !== 3))
+        ) {
+          status.style.color = "#b44127";
+          status.textContent = formatHint(a);
+          return;
+        }
+        const value = decimal(input.value);
+        if (value === null) {
+          status.style.color = "#b44127";
+          status.textContent = !input.value.trim()
+            ? "Введи ответ."
+            : input.value.trim().length > 64
+              ? "Слишком длинный ответ. Максимум 64 символа."
+              : "Введи целое число или десятичную дробь.";
+          return;
+        }
+        s.result =
+          a.sequence || a.format
+            ? input.value.trim() === a.a
+            : value === decimal(a.a);
+        $(".current").className = "current " + (s.result ? "yes" : "no");
+        feedback();
+      };
+    }
     document
       .querySelectorAll(".steps button")
       .forEach((b, j) => (b.onclick = () => show(j)));
     $("#next").onclick = () => {
       if (i + 1 < list.length) return show(i + 1);
-      const correct = state.filter((v) => v.result).length;
+      const self = state.filter((_, j) => list[j].extended);
+      const auto = state.filter((_, j) => !list[j].extended);
+      const score = (arr, label) =>
+        arr.length
+          ? `${label} ${arr.filter((v) => v.result).length} из ${arr.length}. `
+          : "";
       const missed = state.findIndex((v) => !v.result);
       popup(
         "Результат",
-        `<p>Верно решено ${correct} из ${list.length}. Без проверки осталось ${state.filter((v) => v.result === null).length}.</p><div class="actions">${missed < 0 ? "" : '<button id="retry">Дорешать</button>'}<button class="primary" id="done">Завершить</button></div>`,
+        `<p>${score(auto, "Верно решено")}${score(self, "По самопроверке верно")} Без проверки осталось ${state.filter((v) => v.result === null).length}.</p><div class="actions">${missed < 0 ? "" : '<button id="retry">Дорешать</button>'}<button class="primary" id="done">Завершить</button></div>`,
       );
       if (missed >= 0)
         $("#retry").onclick = () => {

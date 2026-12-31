@@ -131,7 +131,7 @@ function readTopics(course) {
         // Старые заголовки без навыка имели короткий ID внутри темы.
         const id = label ? key : n + "-" + key;
         const skill = label?.trim() ?? title.slice(2);
-        if (/^[gbe]1-/.test(id) || ids.has(id)) throw Error("Повтор ID " + id);
+        if (/^[gbev]1-/.test(id) || ids.has(id)) throw Error("Повтор ID " + id);
         if (!skill || !q.trim() || !s.trim() || a.length > 64)
           throw Error(f + " — проверь навык, условие, ответ и решение " + id);
         ids.add(id);
@@ -233,6 +233,7 @@ for (const lang of ["latin", "cyrillic"])
 for (const p of [
   "answers.js",
   "generators.js",
+  "variants.js",
   "equations.js",
   "blocks.js",
   "app.js",

@@ -4,7 +4,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node serve.mjs",
-    "test": "npm run build && node generator.test.mjs && node equations.test.mjs && node blocks.test.mjs && node test.mjs"
+    "test": "npm run build && node generator.test.mjs && node equations.test.mjs && node variants.test.mjs && node blocks.test.mjs && node test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
