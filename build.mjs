@@ -104,6 +104,8 @@ for (const lang of ["latin", "cyrillic"])
   );
 for (const p of ["app.js", "style.css", "hero.svg", "index.html"])
   copy(p, "dist/" + p);
+copy("LICENSE", "dist/MIT.txt");
+copy("LICENSE-CONTENT.txt", "dist/LICENSE-CONTENT.txt");
 for (const pkg of ["katex", "lucide", "@fontsource-variable/manrope"])
   copy(
     "node_modules/" + pkg + "/LICENSE",
