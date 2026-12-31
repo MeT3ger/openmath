@@ -92,6 +92,83 @@ try {
   await p.waitForSelector("main h2:text('Задание не найдено')");
   await click("main a");
   await p.waitForSelector("#random");
+  for (const key of await p.evaluate(() => ogeBlocks.keys)) {
+    const id = "b1-" + key + "-0-5";
+    await p.goto(base + "#task/" + id);
+    await p.waitForSelector('#report[href*="' + id + '"]');
+    assert.equal(await p.locator(".steps button").count(), 5);
+    assert.equal(await p.innerText(".current"), "5");
+    const context = await p.innerHTML(".context");
+    for (let i = 0; i < 5; i++) {
+      await p.locator(".steps button").nth(i).click();
+      assert.equal(await p.innerHTML(".context"), context);
+      const answer = await p.evaluate(
+        ({ key, i }) => ogeBlocks.make(key, 0)[i].a,
+        { key, i },
+      );
+      await p.fill("form input", answer.replace(".", ","));
+      await click("form button");
+      assert.equal(await p.innerText("#feedback"), "Верно!");
+      assert.equal(
+        await p.evaluate(() => document.documentElement.scrollWidth),
+        320,
+        key,
+      );
+    }
+    await click("#again");
+    await p.waitForSelector(".current:text-is('1')");
+    assert.notEqual(await p.url(), base + "#task/" + id);
+  }
+  await p.goto(base + "#home");
+  await click("#generator");
+  await p.selectOption("#template", "paper");
+  await click("#practice");
+  assert.equal(await p.locator(".steps button").count(), 5);
+  await click(".back");
+  await click("#generator");
+  await p.selectOption("#template", "11");
+  await p.fill("#amount", "5");
+  await click("#practice");
+  const generatedIds = new Set();
+  for (let i = 0; i < 5; i++) {
+    await p.locator(".steps button").nth(i).click();
+    assert.equal(await p.locator(".plots figure").count(), 3);
+    generatedIds.add(
+      new URL(await p.getAttribute("#report", "href")).searchParams
+        .get("title")
+        .split(" ")[3],
+    );
+  }
+  assert.equal(generatedIds.size, 5);
+  await click("#more");
+  assert.equal(await p.locator(".steps button").count(), 6);
+  await click("#save");
+  const selected = await p.innerHTML(".question");
+  await click('a[href="#saved"]');
+  await p.locator(".card").last().click();
+  assert.equal(await p.innerHTML(".question"), selected);
+  await click(".brand");
+  for (const n of await p.evaluate(() => ogeGenerators.numbers)) {
+    const id = "g1-" + n + "-0";
+    await p.goto(base + "#task/" + id);
+    await p.waitForSelector('#report[href*="' + id + '"]');
+    const correct = await p.evaluate((id) => resolveTask(id).a, id);
+    if ([7, 11, 13, 19].includes(n)) {
+      await p.fill("form input", correct + ".0");
+      await click("form button");
+      assert.notEqual(await p.innerText("#feedback"), "Верно!");
+    }
+    await p.fill("form input", correct.replace(".", ","));
+    await click("form button");
+    assert.equal(await p.innerText("#feedback"), "Верно!");
+    await click("#solution summary");
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      320,
+    );
+  }
+  await p.goto(base + "#home");
+  await p.waitForSelector("#random");
   await click('.courses a[href="#info-oge"]');
   await p.waitForSelector('h1:text("ОГЭ по информатике")');
   await click('.courses a[href="#info-ege"]');

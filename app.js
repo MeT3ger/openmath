@@ -45,10 +45,75 @@ const groupsOf = (list) =>
   [...new Set(list.map((a) => a.group))].map((g) =>
     list.filter((a) => a.group === g),
   );
+function generated(item) {
+  if (!item) return null;
+  const owner = courses.find((c) => c.id === "math-oge");
+  const t = owner.topics.find((t) => t.n === item.n);
+  return t ? { ...item, t, course: owner, generated: true } : null;
+}
+function resolveTask(id) {
+  return (
+    bank.find((a) => a.id === id) ||
+    generated(ogeGenerators.parse(id) || ogeBlocks.parse(id))
+  );
+}
+function makeBlock(key = mix(ogeBlocks.keys)[0], previous = "") {
+  const ids = Array.from({ length: ogeBlocks.size(key) }, (_, i) => i).filter(
+    (i) => !previous.startsWith("b1-" + key + "-" + i + "-"),
+  );
+  return ogeBlocks.make(key, mix(ids)[0]).map(generated);
+}
+function generateSet(n, amount, exclude = []) {
+  const indexes = Array.from(
+    { length: ogeGenerators.size(n) },
+    (_, i) => i,
+  ).filter((i) => !exclude.includes("g1-" + n + "-" + i));
+  return mix(indexes)
+    .slice(0, amount)
+    .map((i) => generated(ogeGenerators.create(n, i)));
+}
+function generatorDialog() {
+  popup(
+    "Генератор задач",
+    `<p>Выбери одну тему для тренировки с новыми данными.</p>
+  <label for="template">Задание ОГЭ</label>
+  <select id="template">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}${ogeGenerators.numbers.map((n) => `<option value="${n}" ${n === 9 ? "selected" : ""}>№ ${n} · ${ogeGenerators.name(n)}</option>`).join("")}</select>
+  <label class="row quantity">Количество заданий<input id="amount" type="number" min="1" max="20" required value="5"></label>
+  <button class="primary" id="practice">${icon("Shuffle")} Сгенерировать</button>`,
+  );
+  $("#template").onchange = () => {
+    const story = ogeBlocks.keys.includes($("#template").value);
+    $("#amount").disabled = story;
+    if (story) $("#amount").value = 5;
+  };
+  $("#practice").onclick = () => {
+    const key = $("#template").value;
+    if (ogeBlocks.keys.includes(key))
+      return start(makeBlock(key), ogeBlocks.name(key));
+    if (!$("#amount").reportValidity()) return;
+    const n = Number($("#template").value);
+    start(generateSet(n, Number($("#amount").value)), ogeGenerators.name(n));
+  };
+}
+function formatHint(a) {
+  if (a.format === "digits")
+    return "Запиши последовательность цифр без пробелов.";
+  if (a.format === "match")
+    return "Запиши номера формул для А, Б, В подряд без пробелов.";
+  if (a.format === "choice") return "Ответ — номер варианта от 1 до 4.";
+  if (a.format === "single") return "Ответ — номер верного утверждения.";
+  if (a.sequence) return "Запиши номера по возрастанию без пробелов.";
+  return "";
+}
+
 function randomList() {
   return topics.flatMap((t) => {
-    const list = all.filter((a) => a.t === t);
-    return t.grouped ? mix(groupsOf(list))[0] : [mix(list)[0]];
+    if (course.id === "math-oge" && ogeGenerators.numbers.includes(t.n)) {
+      if ([7, 11, 13, 19].includes(t.n) || Math.random() < 0.5)
+        return generateSet(t.n, 1);
+    }
+    const list = all.filter((a) => a.t === t && a.id !== "10-rain");
+    return t.grouped ? makeBlock() : [mix(list)[0]];
   });
 }
 const mix = (arr) => {
@@ -111,14 +176,20 @@ function home() {
   });
   window.scrollTo(0, 0);
   if (page.startsWith("task/")) {
-    const task = all.find((a) => a.id === page.slice(5));
+    const task = resolveTask(page.slice(5));
+    if (task?.block) {
+      const set = ogeBlocks
+        .make(task.block, Number(task.id.split("-")[2]))
+        .map(generated);
+      return start(set, ogeBlocks.name(task.block), task.position - 1);
+    }
     if (task) return start([task], task.t.title);
     main.innerHTML =
       '<h2>Задание не найдено</h2><p>Проверь ссылку или выбери другую задачу.</p><a class="btn" href="#home">К тренировке</a>';
     return;
   }
   if (page === "saved") {
-    const list = all.filter((a) => saved.includes(a.id));
+    const list = saved.map(resolveTask).filter((a) => a?.course === course);
     main.innerHTML =
       switcher(page) +
       "<h2>Избранное</h2>" +
@@ -146,10 +217,14 @@ function home() {
   main.innerHTML =
     switcher(page) +
     (theory ? "" : hero()) +
+    (!theory && course.id === "math-oge"
+      ? `<div class="generator-bar"><button class="plain" id="generator">${icon("Dices")} Генератор задач ${icon("ChevronRight", 16)}</button><a href="https://github.com/MeT3ger/openmath/blob/main/FIPI.md" target="_blank" rel="noopener">Сверка с ФИПИ · 2027</a></div>`
+      : "") +
     `<div class="section"><h2>${theory ? "Теория" : "Задания по темам"}</h2><label class="search">${icon("Search", 19)}<input type="search" placeholder="Поиск по темам и навыкам" aria-label="Поиск по темам и навыкам"></label></div><div class="grid"></div>`;
   if (!theory) {
     $("#random").onclick = () => start(randomList(), "Случайный вариант");
     $("#custom").onclick = custom;
+    if ($("#generator")) $("#generator").onclick = generatorDialog;
   }
   function render() {
     const norm = (text) => text.toLowerCase().replaceAll("ё", "е").trim();
@@ -157,6 +232,10 @@ function home() {
     const groups = topics
       .map((t) => {
         const matches =
+          (t.grouped &&
+            ogeBlocks.keys.some((key) =>
+              norm(ogeBlocks.name(key)).includes(q),
+            )) ||
           norm(t.title).includes(q) ||
           (course.id === "math-oge" &&
             (String(t.n) === q || (t.grouped && /^[2-5]$/.test(q))));
@@ -176,7 +255,7 @@ function home() {
       groups
         .map(
           ({ t, list, label }) =>
-            `<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>${course.id === "math-oge" ? "№ " + (t.grouped ? "1–5" : t.n) + " <b>·</b> " : ""}${count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
+            `<button class="card" data-n="${t.n}">${badge(t)}<span>${label}<small>${course.id === "math-oge" ? "№ " + (t.grouped ? "1–5" : t.n) + " <b>·</b> " : ""}${t.grouped && list.length === t.tasks.length ? "7 сюжетов · 5 вопросов" : count(list.length)}</small></span>${icon("ChevronRight")}</button>`,
         )
         .join("") ||
       "<p>Ничего не найдено. Попробуй другое название или номер темы.</p>";
@@ -190,16 +269,35 @@ function home() {
             if (groups.length === 1) return start(groups[0], label);
             dialog.close();
             popup(
-              "Выбери сюжет",
-              groups
-                .map(
-                  (g) =>
-                    `<button class="story">${g[0].context.split(".")[0]} · ${count(g.length)} ${icon("ChevronRight")}</button>`,
-                )
-                .join(""),
+              "Практические задачи",
+              "<p>Новый блок из пяти вопросов</p>" +
+                ogeBlocks.keys
+                  .map(
+                    (key) =>
+                      `<button class="story block" data-key="${key}">${ogeBlocks.name(key)} ${icon("Shuffle", 16)}</button>`,
+                  )
+                  .join("") +
+                '<details class="warmups"><summary>Разминка · простые сюжеты</summary>' +
+                groups
+                  .map(
+                    (g) =>
+                      `<button class="story warm">${g[0].context.split(".")[0]} · ${count(g.length)} ${icon("ChevronRight")}</button>`,
+                  )
+                  .join("") +
+                "</details>",
             );
             dialog
-              .querySelectorAll(".story")
+              .querySelectorAll(".block")
+              .forEach(
+                (el) =>
+                  (el.onclick = () =>
+                    start(
+                      makeBlock(el.dataset.key),
+                      ogeBlocks.name(el.dataset.key),
+                    )),
+              );
+            dialog
+              .querySelectorAll(".warm")
               .forEach((el, i) => (el.onclick = () => start(groups[i], label)));
           };
           if (!theory) return go();
@@ -234,9 +332,7 @@ function custom() {
     const selected = Array.from(dialog.querySelectorAll(":checked"), (el) =>
       topics.find((t) => t.n == el.value),
     );
-    block = selected.some((t) => t.grouped)
-      ? mix(groupsOf(all.filter((a) => a.t.grouped)))[0]
-      : [];
+    block = selected.some((t) => t.grouped) ? makeBlock() : [];
     pools = selected
       .filter((t) => !t.grouped)
       .map((t) => mix(all.filter((a) => a.t === t)));
@@ -315,8 +411,52 @@ function start(list, title, index = 0) {
     window.scrollTo(0, 0);
     const a = list[i],
       s = state[i];
-    main.innerHTML = `<section class="lesson"><div class="row lesson-context">${back}<small>${titleFor(course)}</small></div><h2 tabindex="-1">${title}</h2><div class="steps" ${list.length === 1 ? "hidden" : ""}>${state.map((v, j) => `<button class="${v.result === true ? "yes" : v.result === false ? "no" : ""} ${i === j ? "current" : ""}">${j + 1}</button>`).join("")}</div><article><div class="row"><strong>${numberFor(a)}${a.skill}</strong><button id="save" class="plain" aria-label="Добавить в избранное">${icon("Bookmark", 23)}</button></div>${a.context ? `<div class="context">${a.context}</div>` : ""}<div class="question">${a.q}${a.sequence ? "<small>Запиши номера по возрастанию без пробелов.</small>" : ""}</div><form><input aria-label="Ответ" placeholder="Твой ответ" aria-describedby="feedback" autocomplete="off"><button class="primary">Проверить</button></form><p id="feedback" role="status"></p><details><summary>${icon("BookOpen")}Теория ${icon("ChevronDown")}</summary><p>${a.t.theory}</p></details><details id="solution"><summary>${icon("ListChecks")}Решение ${icon("ChevronDown")}</summary><p>${a.s}</p><strong>Ответ: ${String(a.a).replace(".", ",")}</strong></details><div class="tools"><button class="plain" id="share" aria-live="polite">${icon("Link", 17)} Скопировать ссылку</button><a id="report" target="_blank" rel="noopener noreferrer" aria-label="Сообщить об ошибке на GitHub в новой вкладке">${icon("Flag", 16)} Сообщить об ошибке</a></div></article><div class="row"><span>Задание ${i + 1} из ${list.length}</span><button id="next">${i + 1 === list.length ? "Завершить" : "Дальше"} ${icon("ArrowRight")}</button></div></section>`;
+    const canGenerate =
+      course.id === "math-oge" && ogeGenerators.numbers.includes(a.t.n);
+    const intro =
+      !a.generated &&
+      course.id === "math-oge" &&
+      ([1, 7, 11, 13, 19].includes(a.t.n) || a.id === "10-rain");
+    main.innerHTML = `<section class="lesson"><div class="row lesson-context">${back}<small>${titleFor(course)}</small></div><h2 tabindex="-1">${title}</h2><div class="steps" ${list.length === 1 ? "hidden" : ""}>${state.map((v, j) => `<button class="${v.result === true ? "yes" : v.result === false ? "no" : ""} ${i === j ? "current" : ""}">${j + 1}</button>`).join("")}</div><article><div class="row"><strong>${numberFor(a)}${a.skill}${intro ? "<small>Разминка</small>" : a.generated ? "<small>Сгенерировано</small>" : ""}</strong><button id="save" class="plain" aria-label="Добавить в избранное">${icon("Bookmark", 23)}</button></div>${a.context ? `<div class="context">${a.context}</div>` : ""}<div class="question">${a.q}${formatHint(a) ? "<small>" + formatHint(a) + "</small>" : ""}</div><form><input aria-label="Ответ" placeholder="Твой ответ" aria-describedby="feedback" autocomplete="off"><button class="primary">Проверить</button></form><p id="feedback" role="status"></p><details><summary>${icon("BookOpen")}Теория ${icon("ChevronDown")}</summary><p>${a.theory || a.t.theory}</p></details><details id="solution"><summary>${icon("ListChecks")}Решение ${icon("ChevronDown")}</summary><p>${a.s}</p><strong>Ответ: ${String(a.a).replace(".", ",")}</strong></details><div class="tools">${canGenerate ? `<button class="plain" id="more">${icon("Dices", 17)} Ещё по теме</button>` : ""}<button class="plain" id="share" aria-live="polite">${icon("Link", 17)} Скопировать ссылку</button><a id="report" target="_blank" rel="noopener noreferrer" aria-label="Сообщить об ошибке на GitHub в новой вкладке">${icon("Flag", 16)} Сообщить об ошибке</a></div></article><div class="row"><span>Задание ${i + 1} из ${list.length}</span><button id="next">${i + 1 === list.length ? "Завершить" : "Дальше"} ${icon("ArrowRight")}</button></div></section>`;
     taskActions(a);
+    if (
+      a.block &&
+      i === list.length - 1 &&
+      list.every((x) => x.block === a.block)
+    ) {
+      const again = document.createElement("button");
+      again.className = "plain";
+      again.id = "again";
+      again.textContent = "Новый блок";
+      $(".tools").prepend(again);
+      again.onclick = () => {
+        const group = makeBlock(a.block, a.id);
+        if (direct) location.hash = "task/" + group[0].id;
+        else start(group, ogeBlocks.name(a.block));
+      };
+    }
+    if (canGenerate)
+      $("#more").onclick = () => {
+        const [extra] = generateSet(
+          a.t.n,
+          1,
+          list.map((t) => t.id),
+        );
+        if (!extra) {
+          popup(
+            "Тема пройдена",
+            "Все варианты этого шаблона уже в тренировке.",
+          );
+          return;
+        }
+        if (direct) {
+          location.hash = "task/" + extra.id;
+          return;
+        }
+        list.push(extra);
+        state.push({ value: "", result: null });
+        show(list.length - 1);
+      };
     $(".back").onclick = leave;
     $(".lesson h2").focus({ preventScroll: true });
     const save = $("#save");
@@ -369,6 +509,22 @@ function start(list, title, index = 0) {
           "Укажи от одной до трёх цифр от 1 до 3 без пробелов.";
         return;
       }
+      const raw = input.value.trim();
+      if (a.format === "digits" && !/^[0-9]+$/.test(raw)) {
+        status.style.color = "#b44127";
+        status.textContent = formatHint(a);
+        return;
+      }
+      if (
+        (a.format === "choice" && !/^[1-4]$/.test(raw)) ||
+        (a.format === "single" && !/^[1-3]$/.test(raw)) ||
+        (a.format === "match" &&
+          (!/^[1-3]{3}$/.test(raw) || new Set(raw).size !== 3))
+      ) {
+        status.style.color = "#b44127";
+        status.textContent = formatHint(a);
+        return;
+      }
       const value = decimal(input.value);
       if (value === null) {
         status.style.color = "#b44127";
@@ -379,9 +535,10 @@ function start(list, title, index = 0) {
             : "Введи целое число или десятичную дробь.";
         return;
       }
-      s.result = a.sequence
-        ? input.value.trim() === a.a
-        : value === decimal(a.a);
+      s.result =
+        a.sequence || a.format
+          ? input.value.trim() === a.a
+          : value === decimal(a.a);
       $(".current").className = "current " + (s.result ? "yes" : "no");
       feedback();
     };

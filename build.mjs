@@ -52,6 +52,35 @@ function diagram(text) {
     "</g></svg>"
   );
 }
+function practical(text) {
+  const lines = text.trim().split("\n");
+  const first = lines.findIndex((l) => l.startsWith("|"));
+  if (first < 0) return math(text);
+  const rows = lines
+    .slice(first)
+    .filter((l) => l.startsWith("|"))
+    .map((l) => l.slice(1, -1).split("|"));
+  if (rows.length < 2 || rows.some((row) => row.length !== rows[0].length))
+    throw Error("Проверь таблицу " + text);
+  return (
+    math(lines.slice(0, first).join(" ")) +
+    "<table>" +
+    rows
+      .map((row, i) => {
+        const tag = i ? "td" : "th";
+        return (
+          "<tr>" +
+          row
+            .map((cell) => "<" + tag + ">" + math(cell) + "</" + tag + ">")
+            .join("") +
+          "</tr>"
+        );
+      })
+      .join("") +
+    "</table>" +
+    math(lines.slice(first + rows.length).join(" "))
+  );
+}
 const catalog = JSON.parse(file("courses.json"));
 function readTopics(course) {
   const { folder } = course;
@@ -76,7 +105,7 @@ function readTopics(course) {
             return items.map((row, i) => ({
               row,
               group,
-              context: math(context),
+              context: practical(context),
               position: i + 1,
             }));
           })
@@ -102,7 +131,7 @@ function readTopics(course) {
         // Старые заголовки без навыка имели короткий ID внутри темы.
         const id = label ? key : n + "-" + key;
         const skill = label?.trim() ?? title.slice(2);
-        if (ids.has(id)) throw Error("Повтор ID " + id);
+        if (/^[gb]1-/.test(id) || ids.has(id)) throw Error("Повтор ID " + id);
         if (!skill || !q.trim() || !s.trim() || a.length > 64)
           throw Error(f + " — проверь навык, условие, ответ и решение " + id);
         ids.add(id);
@@ -203,6 +232,8 @@ for (const lang of ["latin", "cyrillic"])
   );
 for (const p of [
   "answers.js",
+  "generators.js",
+  "blocks.js",
   "app.js",
   "style.css",
   "hero.svg",
