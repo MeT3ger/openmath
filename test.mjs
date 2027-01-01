@@ -126,6 +126,8 @@ try {
   await p.waitForSelector("#subtype");
   await click("#close");
   await click('[data-n="9"]');
+  await click('[data-family="quadratic"]');
+  assert.equal(await p.locator("#subtype option").count(), 5);
   await p.selectOption("#subtype", "full");
   await p.fill("#amount", "20");
   await click("#practice");
@@ -314,6 +316,44 @@ try {
   await click("#next");
   assert.match(await p.innerText("dialog"), /самопроверке верно 1 из 6/);
   await click("#done");
+
+  await click('[data-n="20"]');
+  assert.equal(await p.locator("#kind option").count(), 26);
+  assert.ok(
+    await p.evaluate(() => {
+      const keys = Object.values(algebraFamilies).flatMap(([, group]) => group);
+      return (
+        new Set(keys).size === keys.length &&
+        keys.length === Object.keys(variants.catalog[20]).length &&
+        Object.entries(algebraFamilies).every(([mode, [, types]]) => {
+          const tasks = generateSet(20, 20, [], mode);
+          return (
+            tasks.length === 20 &&
+            tasks.every((t) => types.includes(t.subtype)) &&
+            new Set(tasks.slice(0, types.length).map((t) => t.subtype)).size ===
+              types.length
+          );
+        })
+      );
+    }),
+  );
+  await p.press('[data-family="inequalities"]', "Enter");
+  assert.equal(await p.inputValue("#kind"), "inequalities");
+  assert.equal(await p.locator("#kind option").count(), 12);
+  await p.selectOption("#kind", "cancel");
+  assert.equal(await p.locator("#kind-note .katex").count(), 1);
+  assert.ok(
+    await p.evaluate(
+      () =>
+        document.querySelector("dialog").scrollWidth <=
+        document.querySelector("dialog").clientWidth,
+    ),
+  );
+  await click("#practice");
+  await click("#solution summary");
+  assert.match(await p.innerText("#solution"), /исключаем точку/);
+  await click(".back");
+
   await click('[data-n="22"]');
   await p.selectOption("#kind", "hole");
   await click("#practice");

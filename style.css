@@ -734,17 +734,6 @@ footer a {
 .generator-bar + .section {
   margin-top: 20px;
 }
-#template {
-  display: block;
-  width: 100%;
-  font: inherit;
-  color: inherit;
-  padding: 12px 8px;
-  margin-top: 6px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: white;
-}
 .variants {
   margin: 12px 0;
   padding-left: 1.6em;
@@ -826,28 +815,141 @@ footer a {
     font-size: 12px;
   }
 }
-#equation-controls {
+
+dialog:has(#template) {
+  width: min(530px, 94%);
+  padding: clamp(16px, 4vw, 30px);
+}
+dialog:has(#template) label:not(.quantity) {
+  font-size: 14px;
+  font-weight: 750;
+}
+#equation-controls,
+#other-controls {
   margin-top: 18px;
 }
-#subtype {
+.families:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 9px 0 12px;
+}
+.families button {
+  padding: 7px 10px;
+  font-size: 13px;
+  border-radius: 20px;
+  color: #445562;
+}
+.families button[aria-pressed="true"] {
+  background: #ddf6ed;
+  color: #006549;
+  border-color: #80cdb3;
+}
+dialog select {
   display: block;
-  background: white;
-  border: 1px solid var(--line);
   width: 100%;
-  border-radius: 10px;
-  padding: 12px 8px;
+  min-width: 0;
   font: inherit;
   font-size: 15px;
+  font-weight: 600;
   color: inherit;
+  padding: 12px;
+  border: 1px solid #c5d6d2;
+  border-radius: 12px;
+  background: white;
   margin: 8px 0 12px;
+  cursor: pointer;
+  text-overflow: ellipsis;
 }
-#eq-preview {
+dialog select:hover,
+dialog select:focus-visible {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #00865e16;
+}
+dialog select:disabled {
+  cursor: default;
+  opacity: 1;
+}
+@supports (appearance: base-select) {
+  dialog select,
+  dialog select::picker(select) {
+    appearance: base-select;
+  }
+  dialog select {
+    display: flex;
+    align-items: center;
+    white-space: normal;
+  }
+  dialog select::picker-icon {
+    color: #00865e;
+    transition: rotate 0.15s;
+  }
+  dialog select:open::picker-icon {
+    rotate: 180deg;
+  }
+  dialog select::picker(select) {
+    max-height: min(38dvh, 330px);
+    margin: 5px 0;
+    border: 1px solid #d9e7e2;
+    border-radius: 14px;
+    padding: 6px;
+    color: #17232e;
+    background: white;
+    box-shadow: 0 12px 34px #142e3026;
+    inline-size: anchor-size(width);
+    overscroll-behavior: contain;
+  }
+  dialog option {
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 550;
+    white-space: normal;
+    cursor: pointer;
+  }
+  dialog option:hover,
+  dialog option:focus-visible {
+    background: #f1f6f5;
+  }
+  dialog option:checked {
+    color: #006549;
+    background: #e2f7ef;
+    font-weight: 750;
+  }
+  dialog option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+  dialog optgroup {
+    font-size: 12px;
+    color: #526d67;
+    font-weight: 800;
+  }
+  dialog optgroup option {
+    color: #17232e;
+  }
+}
+#eq-preview,
+#kind-note:has(span) {
   background: #eaf8f3;
   font-size: 14px;
   color: #205546;
   padding: 14px;
-  border-radius: 10px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
 }
+#kind-note > span:last-child {
+  display: block;
+  font-size: 13px;
+  margin-top: 6px;
+}
+#kind-note strong {
+  margin-right: 4px;
+}
+#practice {
+  width: 100%;
+}
+
 #eq-preview .katex {
   margin-left: 6px;
 }
@@ -914,4 +1016,35 @@ textarea {
 }
 .hero .actions {
   flex-wrap: wrap;
+}
+dialog:has(#template) > .row:first-child {
+  margin-bottom: 16px;
+}
+#kind-note strong {
+  display: block;
+  margin-bottom: 4px;
+}
+#kind-note .katex {
+  font-size: 1.25em;
+}
+@media (max-width: 480px) {
+  dialog:has(#template) .quantity {
+    font-size: 14px;
+    margin: 12px 0;
+  }
+  dialog:has(#template) h2 {
+    font-size: 21px;
+  }
+  .families button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  #other-controls,
+  #equation-controls {
+    margin-top: 12px;
+  }
+  dialog select {
+    font-size: 14px;
+    padding: 10px;
+  }
 }

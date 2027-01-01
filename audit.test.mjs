@@ -355,8 +355,81 @@ function extended({ q, a, n, id, subtype: k, s }, i) {
   const r = number(a);
   switch (n) {
     case 20: {
+      // Восстанавливаем коэффициенты исходных многочленов из шагов разбора.
+      const steps = (pattern) => {
+        const match = s.match(pattern);
+        ok(match);
+        return match.slice(1).map(Number);
+      };
+      switch (k) {
+        case "grouping": {
+          const [c, p, r] = steps(/\(x \+ (\d+)\)\(x − (\d+)\)\(x \+ (\d+)\)/);
+          ok(c + r - p === u && c * r - p * (c + r) === -v && c * p * r === w);
+          break;
+        }
+        case "surds":
+        case "inverse": {
+          const [p, r] = steps(/\(t − (\d+)\)\(t \+ (\d+)\)/);
+          ok(r - p === (k === "surds" ? v : w) && p * r === z);
+          break;
+        }
+        case "shared": {
+          const [p, c, r] = steps(/\(x \+ (\d+)\)\(x − (\d+)\)²\(x − (\d+)\)/);
+          ok(p - c === u && p * c === v && c + r === w && c * r === z);
+          ok(s.includes(q.includes("≥") ? "неотрицательно" : "неположительно"));
+          break;
+        }
+        case "cancel": {
+          const [p, r] = steps(/\(x − (\d+)\)\(x − (\d+)\)/);
+          ok(p + r === v && p * r === w && p === z && s.includes(`x ≤ ${r}`));
+          break;
+        }
+        case "squaretop": {
+          const [p, r] = steps(/равен (\d+)\(x − (\d+)\)²/);
+          ok(p === u && 2 * p * r === w && p * r * r === z);
+          break;
+        }
+        case "dividebyx": {
+          const [p, r] = steps(/\(x-(\d+)\)\(x\+(\d+)\)/);
+          ok(p === r && p * r === u);
+          break;
+        }
+        case "inverses":
+          ok(s.includes(`\\frac{-${w}}{x(x-${w})}`));
+          break;
+        case "compare":
+          ok(s.includes(`\\frac{${v}x}{x-${v}}`));
+          break;
+        case "negative":
+          ok(
+            s.includes(`центр`) &&
+              s.includes(`${q.includes("x+") ? "−" : ""}${v} и радиусом √${z}`),
+          );
+          break;
+      }
+
+      if (k === "surds") {
+        ok(u === w && z > 0);
+        const d = (Math.sqrt(v * v + 4 * z) - v) / 2;
+        ok(!Number.isInteger(Math.sqrt(d)) && s.includes(`t = ${d}.`));
+        equal(`${u} − √${d}; ${u} + √${d}`);
+        for (const t of [u - Math.sqrt(d), u + Math.sqrt(d)])
+          ok(near((t - u) ** 4 + v * sq(t - w), z));
+        return;
+      }
+      if (k === "inverse") {
+        const roots = a.split("; ").map((o) => {
+          const [p, r] = o.split("/").map(number);
+          return p / r;
+        });
+        ok(roots.length === 2 && roots[0] < roots[1] && s.includes("x ≠ 0"));
+        for (const t of roots) ok(t !== 0 && near(u / t ** v + w / t, z));
+        return;
+      }
+
       // Собираем множество корней на сетке, содержащей все рациональные корни этих семейств.
       const residual = {
+        grouping: (t) => t ** 3 + u * t * t - v * t - w,
         cubic: (t) => t ** 3 + u * t * t - v * t - w,
         fourth: (t) => t ** 4 - sq(t - u),
         shift: (t) => (t + u) ** 4 + v * sq(t + w) - z,
@@ -397,6 +470,13 @@ function extended({ q, a, n, id, subtype: k, s }, i) {
           ok(a.includes("±√") && t > 0);
           return ok(p * p + t === u && v * p * p + w * t === z * p);
         }
+        case "compare":
+        case "inverses":
+        case "squaretop":
+        case "dividebyx":
+        case "cancel":
+        case "shared":
+        case "negative":
         case "intervals":
         case "quartic":
         case "irrational":
@@ -409,7 +489,10 @@ function extended({ q, a, n, id, subtype: k, s }, i) {
                   return number(part.replace("∞", "Infinity"));
                 if (!part.includes("√")) return number(part);
                 const [p, t] = nums(part);
-                return p + (part.includes("−") ? -1 : 1) * Math.sqrt(t);
+                return (
+                  (part.startsWith("−") ? -p : p) +
+                  (part.includes(" − ") ? -1 : 1) * Math.sqrt(t)
+                );
               }
               const [lo, hi] = o.slice(1, -1).split("; ").map(endpoint);
               return (
@@ -418,14 +501,56 @@ function extended({ q, a, n, id, subtype: k, s }, i) {
               );
             });
           const holds = {
+            compare: (t) => t !== v && t ** u / (t - v) < t,
+            inverses: (t) => t !== 0 && t !== w && u / t >= v / (t - w),
+            squaretop: (t) =>
+              t !== -h && (u * t ** v - w * t + z) / (t + h) <= 0,
+            dividebyx: (t) => t !== 0 && t <= u / t,
+            cancel: (t) => t !== z && (t ** u - v * t + w) / (t - z) <= 0,
+            shared: (t) => {
+              const product = (t * t + u * t - v) * (t * t - w * t + z);
+              return q.includes("≥") ? product >= 0 : product <= 0;
+            },
+            negative: (t) => {
+              const denominator = (t - (q.includes("x+") ? -v : v)) ** w - z;
+              return !near(denominator, 0) && -u / denominator >= 0;
+            },
+
             intervals: (t) => (u - t) * (t * t + t - v) >= 0,
             quartic: (t) => (t * t + t - u) * (t * t + t - v) <= 0,
             irrational: (t) => sq(t - u) - Math.sqrt(v) * (t - w) < -1e-8,
             rational: (t) => (t - v) ** w - z > 1e-8,
           }[k];
-          for (let l = -60; l <= 60; l++) ok(inSet(l / 2) === holds(l / 2));
+          // Все целые границы, соседние точки и промежутки между ними.
+          for (let l = -32; l <= 32; l++)
+            for (const dt of [-0.001, 0, 0.001, 0.5])
+              ok(inSet(l + dt) === holds(l + dt));
+          if (
+            [
+              "compare",
+              "inverses",
+              "squaretop",
+              "dividebyx",
+              "cancel",
+              "negative",
+            ].includes(k)
+          ) {
+            const banned = {
+              compare: [v],
+              inverses: [0, w],
+              squaretop: [-h],
+              dividebyx: [0],
+              cancel: [z],
+              negative: [],
+            }[k];
+            for (const t of banned)
+              ok(!inSet(t) && s.includes("x ≠ " + fmt(t)));
+            if (k === "negative") ok(s.includes("± √" + z) && q.includes("{-"));
+          }
           for (const point of [
             u + Math.sqrt(v),
+            -v - Math.sqrt(z),
+            -v + Math.sqrt(z),
             v - Math.sqrt(z),
             v + Math.sqrt(z),
           ].filter(Number.isFinite))

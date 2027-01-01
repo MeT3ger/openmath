@@ -121,43 +121,113 @@ function equationSet(mode, amount, exclude = []) {
   }
   return result;
 }
-function equationControls() {
-  const groups = { linear: "Линейные", quadratic: "Квадратные" };
-  return `<div id="equation-controls"><label for="subtype">Тип уравнения</label>
- <select id="subtype"><option value="mix">Все типы вперемешку</option>${Object.entries(
-   groups,
- )
-   .map(
-     ([key, label]) =>
-       `<optgroup label="${label}"><option value="${key}">Все ${label.toLowerCase()}</option>${equations
-         .types(key)
-         .map(
-           (k) =>
-             `<option value="${k}">${equations.templates[k].label}</option>`,
-         )
-         .join("")}</optgroup>`,
-   )
-   .join("")}</select>
- <div id="eq-preview" aria-live="polite"></div></div>`;
+
+const equationFamilies = {
+  linear: ["Линейные", equations.types("linear")],
+  quadratic: ["Квадратные", equations.types("quadratic")],
+};
+const algebraFamilies = {
+  equations: [
+    "Уравнения",
+    [
+      "cubic",
+      "grouping",
+      "fourth",
+      "shift",
+      "surds",
+      "factor",
+      "reciprocal",
+      "inverse",
+      "squares",
+      "domain",
+    ],
+  ],
+  inequalities: [
+    "Неравенства",
+    [
+      "compare",
+      "inverses",
+      "squaretop",
+      "dividebyx",
+      "cancel",
+      "negative",
+      "rational",
+      "intervals",
+      "quartic",
+      "shared",
+      "irrational",
+    ],
+  ],
+  systems: ["Системы", ["system", "substitute", "proportional"]],
+  expressions: ["Выражения", ["expression"]],
+};
+function configureFamilies(select, groups, choices, mode, preview) {
+  const bar = select.parentElement.querySelector(".families");
+  bar.hidden = !groups;
+  const entries = Object.entries(groups || {});
+  const option = (key, label) => `<option value="${key}">${label}</option>`;
+  const options = (keys) =>
+    keys.map((k) => option(k, choices[k].label)).join("");
+  bar.innerHTML = groups
+    ? [["mix", ["Все"]], ...entries]
+        .map(
+          ([key, [label]]) =>
+            `<button type="button" data-family="${key}">${label}</button>`,
+        )
+        .join("")
+    : "";
+  function show(family, value) {
+    const group = groups?.[family];
+    for (const button of bar.children)
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.family === family),
+      );
+    select.innerHTML = group
+      ? (group[1].length > 1 ? option(family, group[0] + " · все виды") : "") +
+        options(group[1])
+      : option("mix", "Все типы вперемешку") +
+        (groups
+          ? entries
+              .map(
+                ([, [label, keys]]) =>
+                  `<optgroup label="${label}">${options(keys)}</optgroup>`,
+              )
+              .join("")
+          : options(Object.keys(choices)));
+    select.value = group?.[1].length === 1 ? group[1][0] : value;
+    select.disabled = group?.[1].length === 1;
+    preview(select.value);
+  }
+  for (const button of bar.children)
+    button.onclick = () => show(button.dataset.family, button.dataset.family);
+  select.onchange = () => preview(select.value);
+  show(
+    entries.find(([k, [, keys]]) => mode === k || keys.includes(mode))?.[0] ||
+      "mix",
+    mode,
+  );
 }
 function configureEquations(mode) {
-  const select = $("#subtype");
-  select.value = mode;
-  select.onchange = () => {
-    const key = select.value;
-    const items = equations.types(key);
-    const item = equations.create(items[0], 17);
-    $("#eq-preview").innerHTML =
-      items.length === 1
-        ? "Пример " + katex.renderToString(item.expr)
-        : (key === "mix"
-            ? "7 линейных и 4 квадратных подтипа"
-            : key === "linear"
-              ? "7 видов линейных уравнений"
-              : "4 вида квадратных уравнений") +
-          ". Сначала по одному заданию каждого вида.";
-  };
-  select.onchange();
+  configureFamilies(
+    $("#subtype"),
+    equationFamilies,
+    equations.templates,
+    mode,
+    (key) => {
+      const items = equations.types(key);
+      $("#eq-preview").innerHTML =
+        items.length === 1
+          ? "Пример " +
+            katex.renderToString(equations.create(items[0], 17).expr)
+          : (key === "mix"
+              ? "7 линейных и 4 квадратных подтипа"
+              : key === "linear"
+                ? "7 видов линейных уравнений"
+                : "4 вида квадратных уравнений") +
+            ". Сначала по одному заданию каждого вида.";
+    },
+  );
 }
 
 function resolveTask(id) {
@@ -177,7 +247,10 @@ function makeBlock(key = mix(ogeBlocks.keys)[0], previous = "") {
 }
 function generateSet(n, amount, exclude = [], mode = "mix") {
   if (n === 9) return equationSet(mode, amount, exclude);
-  const keys = mode === "mix" ? Object.keys(typeChoices(n)) : [mode];
+  const keys =
+    mode === "mix"
+      ? Object.keys(typeChoices(n))
+      : (n === 20 && algebraFamilies[mode]?.[1]) || [mode];
   const pools = keys.map((key) => {
     const base = key === "basic";
     const size = base ? ogeGenerators.size(n) : variants.catalog[n][key].size;
@@ -216,17 +289,19 @@ function generatorDialog(mode = "mix", examples = null, initial = 9) {
   dialog.close();
   popup(
     examples ? "№ " + initial + " · " + topicName(initial) : "Генератор задач",
-    `<div ${examples ? "hidden" : ""}><p>Выбери тему для тренировки с новыми данными.</p>
+    `<div ${examples ? "hidden" : ""}>
   <label for="template">Задание ОГЭ</label>
-  <select id="template">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}${topics
+  <select id="template"><optgroup label="Практические задачи">${ogeBlocks.keys.map((key) => `<option value="${key}">№ 1–5 · ${ogeBlocks.name(key)}</option>`).join("")}</optgroup><optgroup label="Часть 1">${topics
     .filter((t) => !t.grouped)
     .map(
       ({ n }) =>
-        `<option value="${n}" ${n === initial ? "selected" : ""}>№ ${n} · ${topicName(n)}</option>`,
+        `${n === 20 ? '</optgroup><optgroup label="Часть 2">' : ""}<option value="${n}" ${n === initial ? "selected" : ""}>№ ${n} · ${topicName(n)}</option>`,
     )
-    .join("")}</select></div>
-  ${equationControls()}
-  <div id="other-controls" hidden><label for="kind">Тип задачи</label><select id="kind"></select><small id="kind-note"></small></div>
+    .join("")}</optgroup></select></div>
+  <div id="equation-controls"><label for="subtype">Тип уравнения</label>
+  <div class="families" role="group" aria-label="Вид уравнения"></div>
+  <select id="subtype"></select><div id="eq-preview" aria-live="polite"></div></div>
+  <div id="other-controls" hidden><label for="kind">Тип задачи</label><div class="families" role="group" aria-label="Раздел алгебры"></div><select id="kind"></select><small id="kind-note" aria-live="polite"></small></div>
   <label class="row quantity">Количество заданий<input id="amount" type="number" min="1" max="20" required value="5"></label>
   <button class="primary" id="practice">${icon("Shuffle")} Сгенерировать</button>${examples?.length ? '<button class="plain" id="original">Решать примеры из банка OpenMath</button>' : ""}`,
   );
@@ -243,23 +318,31 @@ function generatorDialog(mode = "mix", examples = null, initial = 9) {
     if (!n) $("#amount").value = 5;
     if (!n || n === 9) return;
     const choices = typeChoices(n);
-    kind.innerHTML =
-      '<option value="mix">Все типы вперемешку</option>' +
-      Object.entries(choices)
-        .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
-        .join("");
-    if (n === initial) kind.value = mode;
-    kind.onchange = () => {
-      $("#kind-note").textContent =
-        (choices[kind.value]?.theory ||
-          "Сначала по одному заданию каждого типа.") +
-        (n >= 20
-          ? " Развёрнутое решение с самопроверкой."
-          : n === 19
-            ? " В варианте с нумерацией ОГЭ выбирается одно утверждение."
-            : "");
-    };
-    kind.onchange();
+
+    configureFamilies(
+      kind,
+      n === 20 ? algebraFamilies : null,
+      choices,
+      n === initial ? mode : "mix",
+      (key) => {
+        const note = $("#kind-note");
+        if (n === 20) {
+          const keys = algebraFamilies[key]?.[1] || Object.keys(choices);
+          note.innerHTML = choices[key]
+            ? `<strong>Пример</strong> ${generated(variants.create(n, key, 0)).q}`
+            : `Типов задач — ${keys.length}. Сначала без повторов.`;
+          note.innerHTML += "<span>С решением и самопроверкой.</span>";
+        } else
+          note.textContent =
+            (choices[key]?.theory ||
+              "Сначала по одному заданию каждого типа.") +
+            (n >= 20
+              ? " Развёрнутое решение с самопроверкой."
+              : n === 19
+                ? " В варианте с нумерацией ОГЭ выбирается одно утверждение."
+                : "");
+      },
+    );
   };
   template.onchange();
   $("#practice").onclick = () => {
